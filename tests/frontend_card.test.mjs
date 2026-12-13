@@ -152,3 +152,39 @@ test("Roost asks other than the plan's flow: its correction within the hour is s
   assert.doesNotMatch(nl, /COP/);                                                    // no COP (not heating): no COP
   assert.match(card("nl")._otNow(a, 29.5), /−0,5°/);                         // lower than the plan
 });
+
+test("the heating curve's outdoor axis is linear: the points at their own temperature, ticks every 5 degrees", () => {
+  const a = { points: [[-20, 41], [9, 26], [15, 23], [20, 20], [25, 20]], cloud: [[0, 30], [5, 28]], room: 20,
+    heat_loss_w_per_k: 147, emitter_w_per_k: 300, n: 1.1, cycling_from: 7 };
+  const svg = card("en")._curveChart(a);
+  const dots = [...svg.matchAll(/<circle cx="([\d.]+)" cy="[\d.]+" r="4"/g)].map((m) => parseFloat(m[1]));
+  assert.equal(dots.length, 5);
+  const L = 34, W = 440 - 34 - 14, at = (t) => L + (t + 20) / 45 * W;
+  [-20, 9, 15, 20, 25].forEach((t, i) => assert.ok(Math.abs(dots[i] - at(t)) < 0.2, `${t}: ${dots[i]} vs ${at(t)}`));
+  const ticks = [...svg.matchAll(/class="axis">(-?\d+)°<\/text>/g)].map((m) => +m[1]).filter((v) => v <= 25);
+  assert.ok([-20, -15, -10, -5, 0, 5, 10, 15, 20, 25].every((t) => ticks.includes(t)), ticks.join(","));
+});
+
+test("an OpenTherm box Roost writes to: the control pill says Roost via OpenTherm, not what the step check guessed", () => {
+  const base = { control_method: null, control_detected: "heating_curve", control_check: { steps: 10, gain: 0 } };
+  const on = card("nl", { ...base, opentherm: { control: "opentherm", steering: true } });
+  const s = on._ctrlState(on._hass.states["sensor.roost_planned_setpoint"].attributes);
+  assert.equal(s.set, "roost"); assert.ok(s.ok); assert.ok(!s.mis);
+  assert.match(on._ctrlPanel(on._hass.states["sensor.roost_planned_setpoint"].attributes), /Roost via OpenTherm.*het kastje volgt Roost/);
+  assert.doesNotMatch(on._ctrlPanel(on._hass.states["sensor.roost_planned_setpoint"].attributes), /gemeld door de pomp/);
+  // a real fallback of the box: a warning, amber
+  const fb = card("nl", { ...base, opentherm: { control: "opentherm", steering: true, fallback: "curve_ha_offline" } });
+  const p = fb._ctrlPanel(fb._hass.states["sensor.roost_planned_setpoint"].attributes);
+  assert.match(p, /stooklijn bij terugval/); assert.match(p, /mdi:alert-outline/); assert.match(p, /panel amber/);
+  assert.doesNotMatch(p, /getoetst|Nog niet getoetst/);
+  // shadow/off: not steering by design, no warning
+  const sh = card("nl", { ...base, opentherm: { control: "opentherm", steering: false, fallback: null } });
+  const q = sh._ctrlPanel(sh._hass.states["sensor.roost_planned_setpoint"].attributes);
+  assert.match(q, /Roost stuurt nu niet/); assert.doesNotMatch(q, /alert-outline|amber/);
+  // settings keep what the pump itself reports
+  const st = card("nl", { ...base, control_method: "opentherm", control_reported_at: "2026-12-13T10:00:00+00:00", opentherm: { control: "opentherm", steering: true } });
+  assert.match(st._settingsAll(st._hass.states["sensor.roost_planned_setpoint"].attributes), /<b>OpenTherm<\/b>/);
+  // without a box: the step check as before
+  const th = card("nl", base);
+  assert.equal(th._ctrlState(th._hass.states["sensor.roost_planned_setpoint"].attributes).det, "heating_curve");
+});

@@ -65,11 +65,12 @@ class HourAcc:
     obs: float = 0.0            # seconds of this hour Roost saw (a restart: fewer)
     sp: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)     # setpoint × s, s, reading × s, s
     src: tuple[float, float, float] = (0.0, 0.0, 0.0)               # kWh of the heat pump from solar, battery, grid
+    lv: tuple[float, float] = (0.0, 0.0)        # OpenTherm: the level in force × s, s (kW; apart from the thermostat's sp)
 
     def stored(self, last_elec: float | None, last_indoor: float | None, at: float) -> dict:
         """The hour in progress, saved with the rest: a restart within the hour goes on counting from here (R18)."""
         return {"hour": self.hour, "dhw": self.dhw, "heat": self.heat, "elec": self.elec, "cost": self.cost, "obs": self.obs,
-                "sp": list(self.sp), "src": list(self.src), "last_elec": last_elec, "last_indoor": last_indoor, "at": at}
+                "sp": list(self.sp), "src": list(self.src), "lv": list(self.lv), "last_elec": last_elec, "last_indoor": last_indoor, "at": at}
 
 
 # ------------------------------------------------------------ the hour in progress
@@ -78,7 +79,7 @@ def new_hour(acc: HourAcc, hour: int) -> HourAcc:
 
 
 def track(acc: HourAcc, dt: float, sp: float | None, reading: float | None, dhw: bool, heating_kw: float | None,
-          src_kw: tuple[float, float, float] | None) -> HourAcc:
+          src_kw: tuple[float, float, float] | None, level: float | None = None) -> HourAcc:
     """dt seconds more of the hour: the setpoint and the thermostat's reading, hot water or the heat delivered
     (heating_kw: the unit's output while it heats the house, None when it does not), and where its electricity came
     from (src_kw: solar, battery, grid kW; None when not known)."""
@@ -95,7 +96,8 @@ def track(acc: HourAcc, dt: float, sp: float | None, reading: float | None, dhw:
         for i, kw in enumerate(src_kw):
             s[i] += kw * dt / 3600
         src = (s[0], s[1], s[2])
-    out = replace(acc, obs=acc.obs + dt, sp=(a[0], a[1], a[2], a[3]), src=src)
+    lv = acc.lv if level is None else (acc.lv[0] + level * dt, acc.lv[1] + dt)
+    out = replace(acc, obs=acc.obs + dt, sp=(a[0], a[1], a[2], a[3]), src=src, lv=lv)
     if dhw:
         return replace(out, dhw=acc.dhw + dt)
     if heating_kw is not None:
@@ -125,6 +127,8 @@ def close_hour(logs: Logs, acc: HourAcc, hour: int, room: float | None, partial:
             e["T_end"] = room
         if acc.sp[1] >= 1800:
             e["sp_mean"] = round(acc.sp[0] / acc.sp[1], 2)
+        elif acc.lv[1] >= 1800:          # OpenTherm: the mean level of this hour (the entry's sp is the hour before's)
+            e["sp_mean"] = round(acc.lv[0] / acc.lv[1], 3)
         if partial:
             e["partial"] = True
         if sum(acc.src) > 0:
@@ -152,9 +156,10 @@ def restore_acc(d: dict | None, t: float) -> Restored | None:
         return None
     sp = list(d.get("sp") or [0.0, 0.0, 0.0, 0.0])
     src = list(d.get("src") or [0.0, 0.0, 0.0])
+    lv = list(d.get("lv") or [0.0, 0.0])
     acc = HourAcc(hour=int(d["hour"]), dhw=float(d.get("dhw") or 0.0), heat=float(d.get("heat") or 0.0),
                   elec=float(d.get("elec") or 0.0), cost=float(d.get("cost") or 0.0), obs=float(d.get("obs") or 0.0),
-                  sp=(sp[0], sp[1], sp[2], sp[3]), src=(src[0], src[1], src[2]))
+                  sp=(sp[0], sp[1], sp[2], sp[3]), src=(src[0], src[1], src[2]), lv=(lv[0], lv[1]))
     if acc.hour == int(t // 3600 * 3600):
         return Restored(acc, (d.get("last_elec"), d.get("last_indoor")))
     return Restored(acc, None, acc.hour)
@@ -205,7 +210,13 @@ def day_context(house: dict, pump: dict, settings: dict, rooms: list[dict], comf
 
 def policy_changed(context: dict, settings: dict, rooms: list[dict], comfort_schedule: Any) -> bool:
     """Whether the settings differ from those the day started with (the day's saving is then unsure)."""
-    return (planner.user_settings(context["settings"]) != planner.user_settings(settings)
+    # a setting an update adds (or drops) is no change of the user's (28-11-2026: a new setting with its default made
+    # five of seven days "settings changed" and hid their saving): one missing on a side counts as its default, so a
+    # new setting the user changes the same day still counts; one no longer known at all does not
+    was, now = planner.user_settings(context["settings"]), planner.user_settings(settings)
+    dflt = vars(planner.Settings())
+    return (any(was.get(k, dflt.get(k)) != now.get(k, dflt.get(k)) for k in was.keys() | now.keys()
+                if k in dflt or (k in was and k in now))
             or context.get("room_settings", []) != rooms
             or context.get("comfort_schedule") != comfort_schedule)
 
@@ -299,7 +310,7 @@ def replay_models(context: dict | None, house, pump, settings: planner.Settings)
     if not context:
         return house, pump, settings
     return (model.HouseModel.from_dict(context["house"]), heatpump.HeatPumpModel.from_dict(context["pump"]),
-            planner.Settings(**context["settings"]))
+            planner.Settings(**{k: v for k, v in context["settings"].items() if k in planner.Settings.__dataclass_fields__}))
 
 
 def day_quality(entries: list[dict], replayed_hours, expected: int, start: int, context: dict | None, n_rooms: int) -> dict:

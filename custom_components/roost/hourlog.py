@@ -120,10 +120,19 @@ class HourLog:
             return
         dt = min(600.0, max(0.0, t - h._last_tick))
         src = self._sources_kw()
-        sp, reading = h.thermostat_sp(), h.thermostat_reading()
+        # OpenTherm: the level in force since the last tick (set by the control after the last log), so the hour's
+        # mean is the level of THIS hour; the hourly log is written before the control and holds the hour before's
+        # (03-12-2026: every change of level replayed an hour late)
+        sp, level = (None, self._ot_level()) if h.ot else (h.thermostat_sp(), None)
+        reading = h.thermostat_reading()
         state = h.pump_state()
         heating_kw = (h.read.kw(h.ent.get("power_out")) or 0.0) if state == "heating" else None
-        h.acc = chl.track(h.acc, dt, sp, reading, state in DHW_STATES, heating_kw, src)
+        h.acc = chl.track(h.acc, dt, sp, reading, state in DHW_STATES, heating_kw, src, level)
+
+    def _ot_level(self) -> float | None:
+        """The heat output steered over OpenTherm (or, in shadow mode, that would be), kW; None before any plan."""
+        h = self.host
+        return h.otc.mem.level if h.held.plan is not None or h.otc.mem.last_write else None
 
     def close(self, hour: int, room: float | None, partial: bool = False) -> None:
         self.host.log = chl.close_hour(self.host.log, self.host.acc, hour, room, partial)
@@ -164,7 +173,7 @@ class HourLog:
             h.log = chl.flow_measured(h.log, acc)
         room = h.room()
         if h.ot:      # OpenTherm: the heat output steered (or, in shadow mode, that would be), kW
-            sp = h.otc.mem.level if h.held.plan is not None or h.otc.mem.last_write else None
+            sp = self._ot_level()
         elif h.mode == "shadow":
             # what Roost would have set: never the user's own thermostat, which is not Roost's doing (a day replayed
             # with it read as Roost's saving, e.g. -0.43 on 19-11-2026 for a thermostat simply set at 20 all day)
@@ -207,6 +216,16 @@ class HourLog:
     async def async_close_day(self, day: str) -> None:
         """Replay yesterday with what Roost set and with a steady thermostat, from the same start (same model, same
         weather, same prices): the difference is the saving."""
+        closing = self.__dict__.setdefault("_closing", set())
+        if day in closing:               # the same day closed twice at once (start and the first tick after midnight)
+            return
+        closing.add(day)
+        try:
+            await self._async_close_day(day)
+        finally:
+            closing.discard(day)
+
+    async def _async_close_day(self, day: str) -> None:
         h = self.host
         entries = chl.entries_of_day(h.log.hour_log, day, _tz())
         if len(entries) < 20:
@@ -215,6 +234,10 @@ class HourLog:
         house, pump, settings = chl.replay_models(context, h.house, h.pump, h.settings())
         res = await h.hass.async_add_executor_job(planner.replay_day, house, pump, settings, entries)
         quality = None
+        if res is not None and context and context.get("replay_version") != planner.REPLAY_VERSION:
+            # replayed the current way now (after an update, async_replay_kept_days): its frozen models stay
+            context = {**context, "replay_version": planner.REPLAY_VERSION}
+            h.log = replace(h.log, day_contexts={**h.log.day_contexts, day: context})
         if res is not None:
             start = dt_util.start_of_local_day(datetime.fromisoformat(day))
             expected = round(((start + timedelta(days=1)).timestamp() - start.timestamp()) / 3600)
@@ -224,7 +247,8 @@ class HourLog:
         ot = chl.day_steering(entries)
         if ot is not None:
             try:
-                wi = await h.hass.async_add_executor_job(planner.what_if_day, house, pump, settings, entries, ot)
+                wi = await h.hass.async_add_executor_job(planner.what_if_day, house, pump, settings, entries, ot,
+                                                            (res[2].get("calib_kw") or 0.0) if res is not None else 0.0)
             except Exception as err:            # only the card's advice: never stop closing the day for it
                 _LOGGER.debug("what-if of %s failed: %s", day, err)
                 wi = None

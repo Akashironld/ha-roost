@@ -87,6 +87,16 @@ def test_runs_and_defrosts():
         m = cm.track_runs(m, at, on)
     s = cm.run_stats(m.runs, t, timezone.utc)
     assert s["heating"] and s["today"]["starts"] in (1, 2)
+    # 03-12-2026: hot water or a defrost in a run is not a stop and a start; standby after it ends the run when it
+    # stopped heating
+    m = cm.Meters()
+    for at, on in ((t, True), (t + 1800, None), (t + 3600, True), (t + 5400, None), (t + 7200, False), (t + 9000, True)):
+        m = cm.track_runs(m, at, on)
+    assert m.runs == ((t, t + 5400), (t + 9000, None))
+    m = cm.track_runs(cm.track_runs(m, t + 9600, None), t + 9600 + cm.RUN_PAUSE_MAX_S + 60, True)
+    assert m.runs[-2:] == ((t + 9000, t + 9600), (t + 9600 + cm.RUN_PAUSE_MAX_S + 60, None))     # hours without a reading
+    s = cm.run_stats(cm.Meters.restore(m.stored()).runs, t + 9000, timezone.utc)
+    assert s["heating"]
     d = cm.track_defrost(cm.Meters(), t, True)
     d = cm.track_defrost(d, t + 60, True)
     assert d.defrost_seen == {int((t + 60) // 3600 * 3600): 60.0}
@@ -222,6 +232,19 @@ def test_an_hour_is_counted_and_closed_into_its_entry():
     assert e["q"] == 2.0 and e["dhw"] == 0.5 and e["e"] == 0.4 and e["cost"] == 0.12 and e["obs"] == 3600 and e["sp_mean"] == 20.5
     assert (e["e_sun"], e["e_bat"], e["e_grid"]) == (0.5, 0.0, 0.25) and out.sp_hist == {3600: [20.5, 19.5]}
     assert logs.hour_log[0] == {"ts": 3600, "T": 20.0}                   # the old bundle as it was
+
+
+def test_an_opentherm_hour_keeps_the_level_of_that_hour():
+    """03-12-2026: the hourly log is written before the control, so its sp is the hour before's level; the replay
+    reads the hour's own mean level (sp_mean), kept apart from the thermostat's setpoint history (kW, not °C)."""
+    a = chl.new_hour(chl.HourAcc(), 3600)
+    a = chl.track(a, 600, None, None, False, 3.3, None, level=3.3)
+    a = chl.track(a, 3000, None, None, False, None, None, level=0.0)
+    logs = chl.Logs(hour_log=[{"ts": 3600, "T": 20.0, "sp": 4.8, "ot": {}}])
+    out = chl.close_hour(logs, a, 3600, 20.3)
+    assert out.hour_log[0]["sp_mean"] == 0.55 and out.hour_log[0]["sp"] == 4.8 and out.sp_hist == {}
+    st = chl.restore_acc(a.stored(None, None, 1.0), 3600 + 60)
+    assert st.acc.lv == a.lv
 
 
 def test_a_restart_in_a_later_hour_closes_the_old_one_as_partial():

@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from . import energy_table, value
+from . import energy_table, series, value
 from .const import (
     CONF_BATTERY_POWER,
     CONF_EXPORT_PRICE,
@@ -110,6 +110,17 @@ async def async_energy(hass: HomeAssistant, mgr, period: str) -> dict:
                     v["outdoor_min"] = float(low)
     # hours without any meter say nothing (the unit or Home Assistant was away)
     hours = {t: v for t, v in hours.items() if any(k in v for k in energy_table.ENERGY)}
+    # the price sensor's own unit to currency per kWh, as the plan does (series.price_scale): a sensor in ct/kWh or
+    # per MWh made the hours beyond the week's hour log cost 100-1000x too much (bug hunt 01-12-2026)
+    for role in ("price", "price_export"):
+        if role in ids:
+            pst = hass.states.get(ids[role])
+            vals = [v[role] for v in hours.values() if role in v]
+            f = series.price_scale(pst.attributes.get("unit_of_measurement") if pst is not None else None, vals)
+            if f != 1.0:
+                for v in hours.values():
+                    if role in v:
+                        v[role] *= f
     # power sensors to kW; no sensor for the house: from the grid meter, solar and battery
     k = {role: _kw(hass, ids[role]) for role in ("pv", "battery", "house", "grid") if role in ids}
     imp_pos = conf.get(CONF_GRID_SIGN, "import_positive") == "import_positive"
@@ -127,6 +138,8 @@ async def async_energy(hass: HomeAssistant, mgr, period: str) -> dict:
     rows = energy_table.build(
         hours, period, lambda ts: dt_util.as_local(datetime.fromtimestamp(ts, tz=timezone.utc)),
         # the model's COP is at the weather service's temperature: the unit's own sensor reads `bias` higher
+        # the base COP (HeatPumpModel.cop), without the lower-speed term the OpenTherm planner adds (cop_low_at): the
+        # index measures the unit against the hours it was learned on, whoever steered them
         cop_expected=lambda t, q: pump.cop(t - bias, q),
         log={e["ts"]: e for e in mgr.log.hour_log}, fixed_price=float(fixed) if fixed is not None else None,
         fixed_export=float(fixed_exp) if fixed_exp not in (None, "") else None,

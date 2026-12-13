@@ -175,7 +175,7 @@ class Care:
             if back:
                 self.h.event("thermostat_back")
                 # plan again with what the thermostat really has (a plan made without it would be followed meanwhile)
-                self.h.hass.async_create_background_task(self.h._async_tick(None, force_plan=True), "roost: plan after the thermostat is back")
+                self.h.spawn(self.h._async_tick(None, force_plan=True), "plan after the thermostat is back")
             return
         if self._th_gone_since is None:
             self._th_gone_since = t

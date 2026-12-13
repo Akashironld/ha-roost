@@ -234,6 +234,19 @@ async def test_reconfigure_another_thermostat(hass, entry) -> None:
     assert entry.data["thermostat"] == "climate.bedroom" and entry.data.get("import_price")
 
 
+async def test_reconfigure_reaches_the_options_too(hass, entry) -> None:
+    """Bug hunt 01-12-2026: once the options were saved they held the old thermostat, and the options win."""
+    from homeassistant.data_entry_flow import FlowResultType
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "thermostat": entry.data["thermostat"], "comfort": 20.5})
+    hass.states.async_set("climate.bedroom", "heat", {"temperature": 19.0, "current_temperature": 19.2})
+    r = await entry.start_reconfigure_flow(hass)
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"heat_pump": entry.data["heat_pump"],
+                                                                      "thermostat": "climate.bedroom"})
+    assert r["type"] is FlowResultType.ABORT and r["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.options["thermostat"] == "climate.bedroom" and entry.options["comfort"] == 20.5
+
+
 def _box(hass: HomeAssistant, name: str, entities: dict[str, tuple[str, str, dict]]) -> str:
     """An OpenTherm box as a device with its entities: {object_id: (domain, state, attributes)}. Returns the device id."""
     from homeassistant.helpers import entity_registry as er

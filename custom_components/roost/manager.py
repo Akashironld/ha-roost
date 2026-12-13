@@ -67,6 +67,7 @@ from .mgr_common import (  # the shared imports and constants  # noqa: F401
     NO_LEVER_KW,
     PLAN_LOG_KEPT,
     PLAN_MINUTES,
+    RUN_PAUSE_STATES,
     SAVING_DETAIL_DAYS,
     SP_HIST_DAYS,
     STATE_UNAVAILABLE,
@@ -173,6 +174,10 @@ class RoostManager:
         self.card: Card = Card(self)                    # what the card shows beside the plan (cardstate.py)
         self._started_at = 0.0          # time.time() of async_start
         self._last_tick: float | None = None
+        # one tick at a time (a settings call next to the interval tick counted the same minutes twice), and none
+        # that goes on writing after Roost stopped (bug hunt 01-12-2026)
+        self._tick_lock = asyncio.Lock()
+        self._stopped = False
         self.pv_k: float | None = None              # kW of PV per kW/m² of radiation (learned)
         self.load_profile: list[float] | None = None
         self.health = Health()
@@ -225,11 +230,11 @@ class RoostManager:
             L = self.otc.learned
             ot = dict(ot=True, ot_q_min=self.otc.q_min(),
                       ot_start_kwh=L.start_kwh if L.start_kwh is not None else float(c[CONF_OT_START_KWH]))
-            # ot_cop_low: the planner's fixed value, not learned (22-11-2026: learning it from the measured output put that
-            # output on both sides of the fit, and in the simulations it reached only half of what a fixed value gives)
+            # what a lower speed gains: learned with the COP model (heatpump.learn_low, 28-11-2026), not in otlearn
             if self.pump.indoor_run_kw is not None:      # the indoor unit's pumps while it heats (outside the COP)
                 ot["ot_run_kw"] = self.pump.indoor_run_kw
             ot["ot_max_starts"] = int(c.get("ot_max_starts", 0) or 0)
+            ot["ot_start_eur"] = float(c.get("ot_start_eur", 0.05))
             ot["ot_quiet"] = self.otc.quiet()
         return planner.Settings(comfort=float(c[CONF_COMFORT]), day_min=float(c[CONF_DAY_MIN]), night_min=float(c[CONF_NIGHT_MIN]),
                                 store_max=max(float(c[CONF_STORE_MAX]), float(c[CONF_COMFORT])), max_above_room=above,
@@ -326,6 +331,13 @@ class RoostManager:
         self.spawn(self._async_first_run(), "first run", background=False)
         if data.get("replayed_with") != planner.REPLAY_VERSION:
             self.spawn(self.hl.async_replay_kept_days(), "replay the days kept")
+        else:
+            # yesterday not closed: a reload or restart in the seconds after midnight cancelled its replay while the
+            # meters had moved on to the new day, and the day was never counted (bug hunt 01-12-2026)
+            yday = (dt_util.now().date() - timedelta(days=1)).isoformat()
+            if yday not in self.log.day_stats and any(dt_util.as_local(datetime.fromtimestamp(e["ts"], tz=timezone.utc)).date().isoformat() == yday
+                                                      for e in self.log.hour_log[-30:]):
+                self.spawn(self.hl.async_close_day(yday), "close yesterday")
 
     async def _async_first_run(self) -> None:
         if not self.entry.data.get("token"):
@@ -364,11 +376,13 @@ class RoostManager:
 
     @callback
     def _on_ha_stop(self, _event) -> None:
+        self._stopped = True
         self._stop_unsub = None                 # fired: nothing to remove any more
         self._cancel_tasks()
         self.hass.async_create_task(self.async_save(), f"{DOMAIN} save on stop")   # the last Weheat call times, events
 
     async def async_stop(self) -> None:
+        self._stopped = True
         self._cancel_tasks()
         if self._stop_unsub is not None:
             self._stop_unsub()
@@ -546,6 +560,15 @@ class RoostManager:
 
     # ------------------------------------------------------------ the run
     async def _async_tick(self, _now: datetime | None, force_plan: bool | str = False) -> None:
+        if self._stopped:
+            return
+        if _now is not None and self._tick_lock.locked():
+            return                       # the interval tick while one still runs: skipped, not queued behind it
+        async with self._tick_lock:
+            if not self._stopped:
+                await self._async_tick_locked(force_plan)
+
+    async def _async_tick_locked(self, force_plan: bool | str) -> None:
         now = dt_util.utcnow()
         t = now.timestamp()
         try:
@@ -563,7 +586,8 @@ class RoostManager:
             self.notices.check(t)
             heating = self.pump_state() == "heating"
             self.meters = cmeters.track_defrost(self.meters, t, self.pump_state() == "defrosting")
-            self.meters = cmeters.track_runs(self.meters, t, heating)
+            state = self.pump_state()
+            self.meters = cmeters.track_runs(self.meters, t, True if heating else None if state in RUN_PAUSE_STATES else False)
             self.card.track(t)
             self._heating_since = (self._heating_since or t) if heating else None
             e = self._energy(now, stick.HORIZON_H)
@@ -576,6 +600,8 @@ class RoostManager:
             if due and not self._planning:
                 await self._async_plan(now, why, e)
             self.hl.log_hour(now)
+            if self._stopped:              # stopped while this tick waited for the weather or the plan: write nothing
+                return
             await self._async_control(t)
         except Exception as err:  # noqa: BLE001 - one bad run must not stop the integration
             _LOGGER.exception("Roost run failed")
@@ -804,6 +830,10 @@ class RoostManager:
             return
         if self.otc.steering:
             await self.otc.async_reconcile()       # steering changed back to the thermostat: the master on its own curve
+        if self.conf.get(CONF_OT_FLOW) and not self.otc.steering:
+            # and the box's plan for when Roost is gone cleared once: else a box set back to Home Assistant by hand
+            # ran an old plan for up to 36 hours (bug hunt 01-12-2026)
+            await self.otc.async_send_plan(t)
         if self.window.active():
             if self.window.via == "contact":
                 await self._async_airing(t)

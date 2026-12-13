@@ -137,7 +137,10 @@ class OTPump:
                 return 0.0, 0.0, None
         else:
             self.low_since = None
-        cop = self.hp.cop(t_out, q) + self.cop_low * max(0.0, heatpump.Q_REF - q)
+        # the true unit: a lower speed is worse in frost (measured 22-10..28-11-2026, heatpump.cop_low_at), whatever the
+        # planner thinks (SIM_TRUE_COP_FROST=off: the old truth, the same gain at every temperature)
+        f = 0.0 if os.environ.get("SIM_TRUE_COP_FROST") == "off" else heatpump.frost_share(t_out + self.hp.bias)
+        cop = self.hp.cop(t_out, q) + (self.cop_low + (-0.6 - self.cop_low) * f) * max(0.0, heatpump.Q_REF - q)
         if now - self.on_at < self.START_S:
             cop *= self.START_COP
         self.reported = q
@@ -297,9 +300,32 @@ def site(ts: int, rad: float, p: float, price: dict) -> tuple[float, float, floa
     return p_grid, p_own, own
 
 
+# The true unit as measured on a P80 (03-12-2026, a year of hourly meters): its own outdoor sensor reads more above the
+# weather the colder it is (1.9 °C in frost, 0.5 °C at 12 °C) and its COP falls less below 0 °C (TRUE_KNEE per °C less
+# steep, on the weather plus 1.15). SIM_TRUE_KNEE=0: the older truth, a fixed +1.0 and a straight line.
+TRUE_KNEE_ON = os.environ.get("SIM_TRUE_KNEE", "1") != "0"
+TRUE_KNEE = -0.18
+
+
+def sensor_out(t: float) -> float:
+    """The true unit's own outdoor reading at a weather temperature t (night)."""
+    return t + (max(0.15, min(2.0, 1.75 - 0.13 * t)) if TRUE_KNEE_ON else 1.0)
+
+
+@dataclass
+class TrueHeatPump(heatpump.HeatPumpModel):
+    """The true unit: the planner's model plus the frost knee (SIM_TRUE_KNEE)."""
+
+    def cop(self, t_out: float, q_kw: float) -> float:
+        c = super().cop(t_out, q_kw)
+        if TRUE_KNEE_ON:
+            c = max(heatpump.COP_MIN, min(heatpump.COP_MAX, c + TRUE_KNEE * min(0.0, t_out + 1.15)))
+        return c
+
+
 def true_models(sc: Scenario):
     house = model.HouseModel(**sc.house, source="learned")
-    hp = heatpump.HeatPumpModel.for_profile("p80")
+    hp = TrueHeatPump(**heatpump.HeatPumpModel.for_profile("p80").as_dict())
     for k, v in sc.pump.items():
         setattr(hp, k, v)
     return house, hp
@@ -334,7 +360,7 @@ def history(sc: Scenario, rnd: random.Random):
             E1, q, e = E1 + 3.0, q + 3.0, e + 0.75     # the unit's own heating curve: heat the thermostat did not ask for
         reading = (T + T1) / 2 + hp.th_diff
         rows.append(model.HourRow(ts=ts, T=(T + T1) / 2 + rnd.gauss(0, 0.03), T_out=t, Q=q, rad=rad, wind=wind, E=e,
-                                  T_out_sensor=t + 1.0, heating_s=3600.0 if q > 0.3 else 0.0, sp=sp, T_th=reading,
+                                  T_out_sensor=sensor_out(t), heating_s=3600.0 if q > 0.3 else 0.0, sp=sp, T_th=reading,
                                   room_sensor=True, hour=h))
         T, E = T1, E1
     return rows, T, E, w
@@ -514,7 +540,10 @@ def run(name: str, days: int = 7, seed: int = 1) -> dict:
                 corr, _n = check.correction(log, house, pump, ts)
                 slow = check.slow_correction(log, house, pump, ts) if SLOW else 0.0
                 hours = [replace(x, extra_kw=check.fade(corr, j) + slow) for j, x in enumerate(hours)]
-                p = planner.plan_ot(house, pump, s_ot, hours, T, E, q_prev, 24)
+                plan_pump = pump
+                if os.environ.get("SIM_PLAN_COP_FROST") == "off":     # the planner without the frost turn (before 28-11-2026)
+                    plan_pump = replace(pump, low_mild=s_ot.ot_cop_low, low_frost=s_ot.ot_cop_low)
+                p = planner.plan_ot(house, plan_pump, s_ot, hours, T, E, q_prev, 24)
                 level = p.first.level
                 level_next = p.hours[1].level if len(p.hours) > 1 else None
                 out["levels"].append(level)

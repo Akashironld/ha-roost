@@ -169,6 +169,10 @@ class SavingYesterdaySensor(_Money):
                 "model_estimate": stats.get("model_saving")}
 
 
+# reasons a day's saving is not checked that leave the model's estimate for it as good as any other day's
+ESTIMATE_OK = {"settings_changed"}
+
+
 class SavingMonthSensor(_Money):
     _attr_state_class = SensorStateClass.TOTAL
 
@@ -193,13 +197,20 @@ class SavingMonthSensor(_Money):
         absent = sorted(d for d in expected if d not in accepted and d not in excluded)
         reasons = {d: (self.mgr.log.day_stats.get(d, {}).get("quality") or {}).get("reasons", []) for d in excluded}
         shadow = sorted(k for k in accepted if self.mgr.log.day_stats.get(k, {}).get("shadow"))
+        # with the model's estimate of the days left out for reasons that do not make the estimate itself wrong
+        # (a setting changed that day): what the card shows as "about", beside the checked total
+        est_days = sorted(d for d in excluded if set(reasons[d]) and set(reasons[d]) <= ESTIMATE_OK
+                          and isinstance(self.mgr.log.day_stats.get(d, {}).get("model_saving"), (int, float)))
+        est = [self.mgr.log.day_stats[d]["model_saving"] for d in est_days]
+        checked = self.native_value or 0.0
         return {"basis": "validated_model_estimates", "included_days": accepted, "excluded_days": excluded,
                 "absent_days": absent, "days_expected": len(expected), "partial": bool(excluded or absent),
                 "day_reasons": reasons,
                 # what the meters say this month (no model), and how far the model's energy was off this week
                 "measured": self.mgr.hl.measured_month(), "model_band": self.mgr.hl.model_band(),
                 # days on which Roost only planned (shadow): what it would have saved
-                "shadow_days": shadow}
+                "shadow_days": shadow,
+                "estimated": round(checked + sum(est), 2) if (est or accepted) else None, "estimated_days": est_days}
 
     @property
     def last_reset(self):
@@ -383,8 +394,13 @@ class ElectricityPlannedSensor(RoostEntity, SensorEntity):
 
     @property
     def native_value(self):
-        p = self.mgr.held.plan
-        return round(p.first.kwh, 3) if p and p.first else None
+        # the hour now, not the plan's first hour: a plan an hour or more old (a failed replan) gave a past hour's
+        # kWh to a battery optimiser (bug hunt 01-12-2026)
+        p, at = self.mgr.held.plan, self.mgr.held.at
+        if not p or not p.hours or at is None:
+            return None
+        i = int(time.time() // 3600) - int(at // 3600)
+        return round(p.hours[i].kwh, 3) if 0 <= i < len(p.hours) else None
 
     @property
     def extra_state_attributes(self):

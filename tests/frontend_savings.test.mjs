@@ -194,3 +194,39 @@ test("the comfort range in one line, the box on fallback and the advice of the l
   const th = card("nl")._rangeLine({ ...a, comfort_advice: null, weekly_comfort: true }, "thermostat");
   assert.ok(!th.includes("kastje") && !th.includes("s-advice") && th.includes("per weekdag"), th);
 });
+
+test("a day left out for a settings change shows the estimate, marked; the month shows about with it", () => {
+  for (const lang of ["en", "nl", "de", "fr"]) {
+    const c = card(lang);
+    const sibs = {
+      saving_month: { state: "0.98", attributes: { included_days: ["2026-11-25", "2026-11-26"], days_expected: 7,
+        estimated: 3.63, estimated_days: ["2026-11-23", "2026-11-24", "2026-11-27"], partial: true } },
+      saving_yesterday: { state: "unknown", attributes: { model_estimate: 0.886,
+        quality: { valid: false, reasons: ["settings_changed"] } } },
+    };
+    c._sib = (k) => sibs[k];
+    const html = c._savingPanel({});
+    assert.ok(html.includes("≈"), lang);
+    assert.ok(c._monthTag().includes("≈"), lang);
+    // a day the model itself got wrong stays a dash
+    sibs.saving_yesterday.attributes.quality.reasons = ["temperature_mismatch"];
+    assert.ok(!c._savingPanel({}).includes("0,89") && !c._savingPanel({}).includes("0.89"), lang);
+    sibs.saving_yesterday.attributes.quality.reasons = [];                  // no reason known: no estimate either
+    assert.ok(!c._savingPanel({}).includes("0,89") && !c._savingPanel({}).includes("0.89"), lang);
+  }
+});
+
+test("a failed energy or history call is asked again only after a pause; names are escaped", () => {
+  const c = card("nl");
+  let calls = 0;
+  c._config = { entity: "sensor.roost_planned_setpoint", language: "nl" };
+  c._hass = { locale: { language: "nl" }, config: { currency: "EUR" }, callWS: () => { calls++; return Promise.reject(new Error("boom")); } };
+  c._render = () => {};
+  c._fetchEnergy("day");
+  return new Promise((r) => setTimeout(r, 0)).then(() => {
+    assert.ok(c._eErrAt > 0);
+    c._energyBody(); c._energyBody();
+    assert.equal(calls, 1);
+    assert.equal(c._why(null, {}, "<b>x</b>"), "&lt;b&gt;x&lt;/b&gt;");
+  });
+});

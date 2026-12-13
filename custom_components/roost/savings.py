@@ -12,6 +12,7 @@ ENERGY_ABS_KWH = 0.5
 ENERGY_REL = 0.25
 ROOM_MAE_K = 0.5
 COMFORT_TOLERANCE_CH = 0.05
+CALIB_LIMIT_KW = 1.5      # the most heat (kW) a day's calibration may add to or take from the house (planner)
 OBSERVED_S = 3000          # seconds of an hour Roost must have seen for its measurements to count
 
 
@@ -72,12 +73,17 @@ complete local day; UTC timestamps distinguish the repeated hour when daylight s
             reasons.append("missing_measurements")
     elif mae is not None and mae > ROOM_MAE_K:
         reasons.append("temperature_mismatch")
+    # the house needed the most the day's calibration may give: the model is too far off to compare with
+    calib = breakdown.get("calib_kw")
+    if isinstance(calib, (int, float)) and number(calib) and abs(calib) >= CALIB_LIMIT_KW - 1e-9:
+        reasons.append("calibration_limit")
     out.update(valid=not reasons, status="validated_estimate" if not reasons else "unreliable",
                reasons=reasons, measured_kwh=round(actual, 3), modeled_kwh=simulated,
                energy_error_kwh=round(simulated - actual, 3) if valid_simulation else None,
                energy_tolerance_kwh=round(limit, 3),
                temperature_mae=None if mae is None else round(mae, 3),
-               temperature_tolerance=ROOM_MAE_K, measured_hours=len(metered), expected_hours=expected_hours,
+               temperature_tolerance=ROOM_MAE_K, calib_kw=calib if number(calib) else None,
+               measured_hours=len(metered), expected_hours=expected_hours,
                context="day_start" if frozen_context else "current_model_fallback")
     return out
 

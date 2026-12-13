@@ -66,6 +66,9 @@ from .mgr_common import (  # the shared imports and constants  # noqa: F401
 DHW_SETTLE_S = 900          # after hot water: its heat still in the pipes this long
 
 
+Q_MIN_ABOVE = 1.3      # a learned lowest output is used up to this share of the setting
+
+
 class OTHost(Protocol):
     """What OpenTherm needs of the manager: no more."""
     hass: Any
@@ -174,9 +177,10 @@ class OpenTherm:
             k = L.k
             if L.n:
                 n = L.n                 # learned with it: a wrong tick in the options corrects itself
-        run = self.host.read.num(c.get(CONF_OT_MIN_RUN))
+        run_s, off_s = self.min_run_s(), self.min_off_s()
         lo, hi = self.flow_limits()
-        return opentherm.OTSettings(q_min=self.q_min(), min_run_s=run * 60 if run is not None else opentherm.MIN_RUN_S,
+        return opentherm.OTSettings(q_min=self.q_min(), min_run_s=run_s if run_s is not None else opentherm.MIN_RUN_S,
+                                    min_off_s=off_s if off_s is not None else opentherm.MIN_OFF_S,
                                     min_flow=lo, max_flow=hi, k=k, n=n)
 
     def box_entity(self, key: str) -> str | None:
@@ -192,6 +196,27 @@ class OpenTherm:
             return None
         guess = f"{domain}.{str(flow).split('.', 1)[1][: -len(base)]}{suffix}"
         return guess if self.host.hass.states.get(guess) is not None else None
+
+    def min_run_s(self) -> float | None:
+        """The master's minimum run time in seconds, by the entity's own unit (the THRM ONE: minutes; another
+        gateway may give seconds or hours): at most 3 hours, so a misread unit cannot keep the unit on for a day."""
+        return self._minutes_entity_s(self.host.conf.get(CONF_OT_MIN_RUN))
+
+    def min_off_s(self) -> float | None:
+        """How long the unit stays off after a stop (s): the master's minimum off time (found on the box when not set,
+        in its own unit), but never under the unit's own rest after a stop (a Weheat waits about an hour whatever the
+        master says; a box at 0 then still bridges a 2-minute off)."""
+        box = self._minutes_entity_s(self.host.conf.get(CONF_OT_MIN_OFF) or self.box_entity(CONF_OT_MIN_OFF))
+        return max(box or 0.0, opentherm.MIN_OFF_S)
+
+    def _minutes_entity_s(self, eid: str | None) -> float | None:
+        run = self.host.read.num(eid)
+        if run is None or run < 0:
+            return None
+        st = self.host.hass.states.get(eid) if eid else None
+        unit = str(st.attributes.get("unit_of_measurement", "min")).lower() if st is not None else "min"
+        f = 1.0 if unit in ("s", "sec", "seconds") else 3600.0 if unit in ("h", "hr", "hours") else 60.0
+        return min(run * f, 3 * 3600.0)
 
     def flow_limits(self) -> tuple[float, float]:
         """Lowest and highest flow: the box's own when it has them (it guards the unit also without Roost), else
@@ -209,7 +234,9 @@ class OpenTherm:
         of the master's own curve could pull it too low, and a level the unit cannot make stops it)."""
         setting = float(self.host.conf[CONF_OT_Q_MIN])
         L = self.learned.q_min
-        return round(max(setting * otlearn.Q_MIN_SHARE, L), 2) if L else setting
+        # nor far above it: in a cold spell the unit seldom runs low, and the low percentile of its steady output
+        # rose towards 6-8 kW, a floor the planner could not go under (bug hunt 01-12-2026)
+        return round(min(setting * Q_MIN_ABOVE, max(setting * otlearn.Q_MIN_SHARE, L)), 2) if L else setting
 
     def quiet(self) -> list | None:
         """Quiet hours (from, to, kW) when set: not above that output then."""
@@ -374,7 +401,7 @@ class OpenTherm:
                 "quiet_from": int(conf[CONF_OT_QUIET_FROM]), "quiet_to": int(conf[CONF_OT_QUIET_TO]),
                 "quiet_max": float(conf[CONF_OT_QUIET_MAX]),
                 "min_run": h.read.num(conf.get(CONF_OT_MIN_RUN)), "min_run_entity": conf.get(CONF_OT_MIN_RUN),
-                "min_off": h.read.num(conf.get(CONF_OT_MIN_OFF)), "min_off_entity": conf.get(CONF_OT_MIN_OFF),
+                "min_off": round((self.min_off_s() or 0) / 60), "min_off_entity": conf.get(CONF_OT_MIN_OFF) or self.box_entity(CONF_OT_MIN_OFF),
                 "follow_curve": (follow.state == "on") if follow else None,
                 "plan_service": self.plan_service(),
                 "plan_sent": {**self.plan_sent, "t": datetime.fromtimestamp(self.plan_sent["t"], tz=timezone.utc).isoformat(timespec="seconds")}
@@ -402,8 +429,10 @@ class OpenTherm:
                 _LOGGER.warning("Roost could not set the OpenTherm master's control mode to %s: %s", option, err)
                 h.event("ot_mode_failed", option=option, error=str(err)[:200])
                 return
-        elif want:
-            return                       # the master is not there yet: try again next round
+        else:
+            # the master is not there (yet): try again next round. Also when going back to the thermostat: marked as
+            # not steering without its select, the box stayed on Home Assistant once it was back (bug hunt 01-12-2026)
+            return
         self.steering = want
         if want:
             t = time.time()

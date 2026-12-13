@@ -40,12 +40,17 @@ class _Profile(TypedDict):
     pmax_b: float
     pmax_lo: float
     pmax_hi: float
+    low_mild: float
+    low_frost: float
 
 
 PROFILES: dict[str, _Profile] = {
-    "p80": {"alpha": 3.04, "beta": 0.19, "gamma": -0.27, "pmax_a": 5.7, "pmax_b": 0.15, "pmax_lo": 5.3, "pmax_hi": 7.0},
-    "p60": {"alpha": 3.04, "beta": 0.19, "gamma": -0.35, "pmax_a": 4.3, "pmax_b": 0.11, "pmax_lo": 4.0, "pmax_hi": 5.3},
-    "generic": {"alpha": 3.0, "beta": 0.18, "gamma": -0.3, "pmax_a": 4.5, "pmax_b": 0.12, "pmax_lo": 3.5, "pmax_hi": 7.0},
+    "p80": {"alpha": 3.04, "beta": 0.19, "gamma": -0.27, "pmax_a": 5.7, "pmax_b": 0.15, "pmax_lo": 5.3, "pmax_hi": 7.0,
+            "low_mild": 0.3, "low_frost": -0.6},
+    "p60": {"alpha": 3.04, "beta": 0.19, "gamma": -0.35, "pmax_a": 4.3, "pmax_b": 0.11, "pmax_lo": 4.0, "pmax_hi": 5.3,
+            "low_mild": 0.3, "low_frost": 0.0},
+    "generic": {"alpha": 3.0, "beta": 0.18, "gamma": -0.3, "pmax_a": 4.5, "pmax_b": 0.12, "pmax_lo": 3.5, "pmax_hi": 7.0,
+                "low_mild": 0.3, "low_frost": 0.0},
 }
 
 
@@ -65,6 +70,21 @@ def profile_for(model_name: str | None) -> str:
 # Weheat manual 6.3 (23-11-2026): below 5 °C outside the circulation pump runs all the time against frost (measured on
 # the P80: the indoor unit 55 W idle above ~6 °C, 108 W below ~4 °C). In such hours heating adds no pump electricity.
 FROST_PUMP = 5.0
+
+# The COP gained per kW at a lower speed turns round in frost: the lowest speed loses more to fixed losses when the air
+# is cold. Learned per unit (learn_low) as two slopes, on top of the COP above: `low_mild` per kW below Q_REF above the
+# frost band and `low_frost` below it (the unit's own outdoor sensor), linear between. The author's P80 (22-10 ..
+# 28-11-2026, 329 whole hours without hot water): -0.45 to -0.7 per kW below 0 °C, flat at 0-2 °C: the P80 profile
+# starts there; the other profiles start without a frost gain (0.0) until their own cold hours show it.
+COP_LOW_FROST_T = (-1.0, 2.0)
+LOW_LIMITS = {"mild": (0.0, 0.6), "frost": (-1.2, 0.6)}   # a meter error at a small ΔT must not make it absurd
+LOW_MIN_HOURS, LOW_MIN_FROST = 30, 20      # whole hours below Q_REF; of those in the frost band or colder
+
+
+def frost_share(t_sensor: float) -> float:
+    """1 at and below the frost band (the unit's own sensor), 0 above it, linear between."""
+    lo, hi = COP_LOW_FROST_T
+    return min(1.0, max(0.0, (hi - t_sensor) / (hi - lo)))
 
 @dataclass
 class HeatPumpModel:
@@ -100,6 +120,11 @@ class HeatPumpModel:
     # the heat after defrosting, so it holds an hour of typical humidity; cop_net corrects it for the hour's own
     defrost_a: float = defrost.A_PRIOR
     defrost_hours: int = 0
+    # a lower speed (OpenTherm): COP gained per kW below Q_REF, above and below the frost band (learn_low)
+    low_mild: float = PROFILES["p80"]["low_mild"]
+    low_frost: float = PROFILES["p80"]["low_frost"]
+    low_hours: int = 0
+    low_frost_hours: int = 0
 
     @classmethod
     def for_profile(cls, name: str) -> "HeatPumpModel":
@@ -130,6 +155,12 @@ class HeatPumpModel:
         if rh is None:
             return 1.0
         return (1.0 - defrost.share(t_out, rh, self.defrost_a)) / (1.0 - defrost.share(t_out, defrost.RH_UNKNOWN, self.defrost_a))
+
+    def cop_low_at(self, t_sensor: float) -> float:
+        """COP gained per kW below Q_REF at this outdoor temperature (the unit's own sensor): the learned mild slope
+        above the frost band, the frost slope (never above the mild one) below it, linear between."""
+        mild = self.low_mild
+        return mild + (min(self.low_frost, mild) - mild) * frost_share(t_sensor)
 
     def cop_net(self, t_out: float, q_kw: float, rh: float | None = None, t_adj: float = 0.0) -> float:
         """COP of the heat that reaches the house in this hour's humidity (cop() is that of a typical hour); t_adj:
@@ -198,6 +229,13 @@ def learn(rows, previous: HeatPumpModel, prior_hours: float = 200.0) -> tuple[He
             m.pmax_a = round(m.pmax_a + lift, 2)
             m.pmax_hi = round(m.pmax_hi + lift, 2)
             notes.append(f"maximum output raised {lift:+.1f} kW ({len(pts)} hours above the profile)")
+    low = learn_low(rows, m, prior_hours)
+    if low is not None:
+        m.low_mild, m.low_frost, m.low_hours, m.low_frost_hours = low
+        notes.append(f"lower speed {m.low_mild:+.2f} COP per kW, in frost {m.low_frost:+.2f} ({m.low_hours} hours, "
+                     f"{m.low_frost_hours} cold)")
+    else:
+        notes.append("lower speed: too few whole hours below full output, start values kept")
     a, n_def = defrost.learn(rows, m.defrost_a, m.bias)
     if n_def >= defrost.MIN_HOURS:
         m.defrost_a, m.defrost_hours = a, n_def
@@ -209,6 +247,48 @@ def learn(rows, previous: HeatPumpModel, prior_hours: float = 200.0) -> tuple[He
         m.indoor_idle_kw, m.indoor_run_kw = idle, run
         notes.append(f"indoor unit {idle * 1000:.0f} W idle, +{run * 1000:.0f} W running")
     return m, "; ".join(notes)
+
+
+def learn_low(rows, m: HeatPumpModel, prior_hours: float = 200.0) -> tuple[float, float, int, int] | None:
+    """The two slopes of a lower speed, from whole hours of space heating below Q_REF (no hot water, no defrost: a
+    partial hour or a defrost lowers the COP for another reason): what the COP above leaves over, against
+    (Q_REF − Q)·(1 − frost) and (Q_REF − Q)·frost, pulled towards the current values as if they were `prior_hours`
+    hours. The frost slope only moves with LOW_MIN_FROST cold hours. None: too few hours."""
+    pts = []
+    for r in rows:
+        if r.T_out_sensor is None or r.E < 0.3 or r.dhw_s > 60 or r.heating_s < 3300 or (r.Qd or 0.0) > 0.05:
+            continue
+        if r.Q <= 0 or not 1.0 <= r.Q / r.E <= 8.0 or r.Q >= Q_REF:
+            continue
+        base = m.alpha + m.beta * r.T_out_sensor + m.gamma * max(0.0, r.Q - Q_REF)
+        d, f = Q_REF - r.Q, frost_share(r.T_out_sensor)
+        pts.append((d * (1.0 - f), d * f, r.Q / r.E - base, f))
+    n_frost = sum(1 for p in pts if p[3] >= 0.5)
+    if len(pts) < LOW_MIN_HOURS:
+        return None
+    # a free intercept (not kept): whole hours run at a better COP than the fit over all hours, which must not be
+    # read as a gain of a lower speed
+    theta0 = [0.0, m.low_mild, m.low_frost]
+    A = [[0.0] * 3 for _ in range(3)]
+    b = [0.0] * 3
+    for x0, x1, y, _f in pts:
+        xs = (1.0, x0, x1)
+        for i in range(3):
+            b[i] += xs[i] * y
+            for j in range(3):
+                A[i][j] += xs[i] * xs[j]
+    for i in (1, 2):
+        lam = prior_hours * max(1e-6, sum((p[i - 1]) ** 2 for p in pts) / len(pts))
+        A[i][i] += lam
+        b[i] += lam * theta0[i]
+    A[0][0] += 1e-6
+    th = solve(A, b)
+    if not th:
+        return None
+    lm, lf = LOW_LIMITS["mild"], LOW_LIMITS["frost"]
+    mild = round(min(lm[1], max(lm[0], th[1])), 3)
+    frost = round(min(lf[1], max(lf[0], th[2])), 3) if n_frost >= LOW_MIN_FROST else m.low_frost
+    return mild, frost, len(pts), n_frost
 
 
 INDOOR_MIN_HOURS = 24

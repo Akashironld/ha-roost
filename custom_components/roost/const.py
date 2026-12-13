@@ -90,6 +90,7 @@ CONF_OT_FLOW_TEMP = "ot_flow_temperature"  # optional sensor: the flow the maste
 CONF_OT_CH_ACTIVE = "ot_heating_active"    # optional binary_sensor: the unit heats the house now (ID 0, CH)
 CONF_OT_DHW_ACTIVE = "ot_hot_water_active"  # optional binary_sensor: the unit makes hot water now (ID 0, DHW)
 CONF_OT_MAX_STARTS = "ot_max_starts"    # at most this many starts in 24 hours (0: no limit)
+CONF_OT_START_EUR = "ot_start_eur"      # what a start is worth avoiding beyond its electricity (€; planner.Settings)
 CONF_OT_QUIET = "ot_quiet"              # quiet hours on: not above CONF_OT_QUIET_MAX kW from .. to
 CONF_OT_QUIET_FROM = "ot_quiet_from"
 CONF_OT_QUIET_TO = "ot_quiet_to"
@@ -112,7 +113,7 @@ DEFAULTS = {
     CONF_EXPORT_MULT: 1.0, CONF_EXPORT_ADD: 0.0, CONF_USE_BAG: False, CONF_EMITTER: "floor", CONF_LOW_FROM: 23, CONF_LOW_TO: 7, CONF_LOW_WEEKEND: True,
     CONF_CONTROL: "thermostat", CONF_OT_STATE_OK: "home_assistant", CONF_OT_MODE_HA: "Home Assistant", CONF_OT_MODE_CURVE: "Heating curve",
     CONF_OT_Q_MIN: 2.8, CONF_OT_MIN_FLOW: 20.0, CONF_OT_MAX_FLOW: 40.0, CONF_OT_START_KWH: 0.2,
-    CONF_OT_MAX_STARTS: 6, CONF_OT_QUIET: False, CONF_OT_QUIET_FROM: 22, CONF_OT_QUIET_TO: 7, CONF_OT_QUIET_MAX: 2.8,
+    CONF_OT_MAX_STARTS: 6, CONF_OT_START_EUR: 0.05, CONF_OT_QUIET: False, CONF_OT_QUIET_FROM: 22, CONF_OT_QUIET_TO: 7, CONF_OT_QUIET_MAX: 2.8,
 }
 PRICE_MODES = ["sensor", "epex", "fixed"]
 EMITTER_KINDS = ["floor", "radiators", "lt_radiators", "fan_coils"]

@@ -494,10 +494,12 @@
         "data": {
           "control": "Sturing",
           "ot_max_starts": "Hooguit zoveel starts per 24 uur",
+          "ot_start_eur": "Kosten van een start",
           "ot_device": "OpenTherm-kastje"
         },
         "data_description": {
-          "ot_max_starts": "0 = geen grens (een start kost dan alleen zijn extra stroom).",
+          "ot_max_starts": "0 = geen grens (een start telt dan nog zijn stroom en de kosten van een start).",
+          "ot_start_eur": "Wat het waard is om een start te vermijden, bovenop de stroom: slijtage, en het uur dat de warmtepomp na een stop rust. Roost stopt en start dan alleen opnieuw als dat meer oplevert dan dit.",
           "ot_device": "Kies het kastje als apparaat: Roost vindt de entiteiten erop zelf."
         },
         "sections": {
@@ -541,7 +543,7 @@
           },
           "ot_limits": {
             "name": "Laagste en hoogste aanvoer",
-            "description": "Ingeklapt als het kastje zelf de grenzen bewaakt.",
+            "description": "Ingeklapt als het kastje zelf de grenzen bewaakt. Je ziet hier de waarden van het kastje; wat je hier opslaat, zet Roost ook op het kastje, zodat beide altijd hetzelfde tonen.",
             "data": {
               "ot_min_flow": "Laagste aanvoer",
               "ot_max_flow": "Hoogste aanvoer"

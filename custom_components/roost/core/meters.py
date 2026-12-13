@@ -124,23 +124,39 @@ def _count_indoor(m: Meters, v: float | None, price: float | None) -> Meters:
     return m
 
 
-def track_runs(m: Meters, t: float, heating: bool) -> Meters:
-    """The unit's space heating runs (start, end): how often it starts and how long it runs, for the card."""
+RUN_PAUSE_MAX_S = 2 * 3600      # longer than this away from heating: a new run, whatever came between
+
+
+def track_runs(m: Meters, t: float, heating: bool | None) -> Meters:
+    """The unit's space heating runs (start, end): how often it starts and how long it runs, for the card.
+    heating None: hot water, a defrost or no reading (03-12-2026: each counted as a stop and a start, the card showed
+    3 starts for 1). The run ends there for now, kept as -t; heating again within it carries the run on, standby
+    makes the end the moment it stopped heating."""
     runs = list(m.runs)
-    if heating and (not runs or runs[-1][1] is not None):
-        runs.append((round(t), None))
-    elif not heating and runs and runs[-1][1] is None:
-        runs[-1] = (runs[-1][0], round(t))
-    return replace(m, runs=tuple(r for r in runs if (r[1] or t) > t - 3 * 86400))
+    last = runs[-1] if runs else None
+    if heating:
+        if last is not None and last[1] is not None and last[1] < 0 and t + last[1] <= RUN_PAUSE_MAX_S:
+            runs[-1] = (last[0], None)                  # back from hot water or a defrost: the same run
+        elif last is not None and last[1] is not None and last[1] < 0:
+            runs[-1] = (last[0], -last[1])              # paused too long (no reading for hours): a new run
+            runs.append((round(t), None))
+        elif last is None or last[1] is not None:
+            runs.append((round(t), None))
+    elif last is not None and last[1] is None:
+        runs[-1] = (last[0], -round(t) if heating is None else round(t))
+    elif heating is False and last is not None and last[1] is not None and last[1] < 0:
+        runs[-1] = (last[0], -last[1])
+    return replace(m, runs=tuple(r for r in runs if abs(r[1] or t) > t - 3 * 86400))
 
 
 def run_stats(runs: tuple[tuple[int, int | None], ...], t: float, tz: tzinfo) -> dict:
-    """Per local day (today, yesterday): runs started and their mean length in minutes (a run going on counts to now)."""
+    """Per local day (today, yesterday): runs started and their mean length in minutes (a run going on counts to now;
+    one paused for hot water or a defrost to the moment it paused)."""
     today = datetime.fromtimestamp(t, tz=tz).date()
     out: dict[str, Any] = {}
     for key, day in (("today", today), ("yesterday", today - timedelta(days=1))):
         mine = [r for r in runs if datetime.fromtimestamp(r[0], tz=tz).date() == day]
-        mins = [((r[1] or t) - r[0]) / 60 for r in mine]
+        mins = [(abs(r[1] or t) - r[0]) / 60 for r in mine]
         out[key] = {"starts": len(mine), "minutes": round(sum(mins) / len(mins)) if mins else None}
     out["heating"] = bool(runs and runs[-1][1] is None)
     return out

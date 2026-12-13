@@ -329,6 +329,26 @@ def test_hot_water_hour_costs_at_the_level_it_runs():
     assert abs(float(c_grid[0]) - (c_one[2] + c_one[5])) < 1e-9
 
 
+def test_a_whole_planned_hour_off_is_made():
+    """review 01-12-2026 (28-11 17:00): the plan had a whole hour off and heat the next; Roost ran on at the lowest
+    output while the card said off. With the hour's start in hand there is time for the master's minimum off time."""
+    m = ot.OTMemory(level=3.4, flow=31.5, level_hour=H0 // 3600 - 2, on_since=H0 - 7200)
+    d = ot.decide(H0 + 20, 0.0, 21.0, 19.0, m, CS, True, measured_kw=3.4, measured_flow=31.5, running=True, next_level=3.4)
+    assert d.flow == 0.0 and d.level == 0.0
+    # decided a few minutes into the hour (a replan at :06, a restart): still made, the restart at most 15 min late
+    m4 = ot.OTMemory(level=3.4, flow=31.5, level_hour=H0 // 3600 - 2, on_since=H0 - 7200)
+    assert ot.decide(H0 + 600, 0.0, 21.0, 19.0, m4, CS, True, measured_kw=3.4, measured_flow=31.5, running=True,
+                     next_level=3.4).flow == 0.0
+    # a master with a shorter off time: a later off still made, until less of the hour is left than that
+    short = replace(CS, min_off_s=1200.0)
+    m2 = ot.OTMemory(level=3.4, flow=31.5, level_hour=H0 // 3600 - 2, on_since=H0 - 7200)
+    assert ot.decide(H0 + 1200, 0.0, 21.0, 19.0, m2, short, True, measured_kw=3.4, measured_flow=31.5, running=True,
+                     next_level=3.4).flow == 0.0
+    m3 = ot.OTMemory(level=3.4, flow=31.5, level_hour=H0 // 3600 - 2, on_since=H0 - 7200)
+    assert ot.decide(H0 + 3500, 0.0, 21.0, 19.0, m3, short, True, measured_kw=3.4, measured_flow=31.5, running=True,
+                     next_level=3.4).why.code == "ot_bridge"
+
+
 def test_no_stop_for_the_rest_of_an_hour_when_the_next_heats():
     # 21-11-2026 10:56: a new plan had the last minutes of the hour off and 3.4 kW the next; Roost wrote 0 at 10:58 and
     # the master's minimum off time kept it off till 11:59. Now it runs on at the lowest output
@@ -464,6 +484,22 @@ def test_indoor_unit_idle_and_running_power_from_its_meter():
     assert heatpump.learn_indoor([r for r in rows if r.T_out < 5]) == (None, None)
     # no sensor reading: the forecast plus the bias decides whether the pump ran against frost
     assert heatpump.learn_indoor(rows, bias=-3.0) == (None, None)            # 8 °C forecast = 5 °C at the unit: left out
+
+def test_the_same_level_does_not_flip_the_flow_between_two_steps():
+    """03-12-2026: k_factor moving a little each tick took a flow near the middle of two steps back and forth (29.5 /
+    30.0 six times in 12 minutes). At the same level the flow asked stays until the new one is clearly a step away."""
+    m = ot.OTMemory()
+    # a room where the flow worked out lies right between two steps
+    room = next(r / 100 for r in range(2000, 2100) if abs(ot.flow_for(3.0, r / 100, CS.k, CS.n) % CS.step - CS.step / 2) < 0.02)
+    d0 = ot.decide(H0, 3.0, room, 20.0, m, CS, True)
+    flows = set()
+    for i in range(1, 12):
+        # the room drifting a hair: the unrounded flow moves less than a step around the one asked
+        flows.add(ot.decide(H0 + 60 * i, 3.0, room + (0.03 if i % 2 else -0.03), 20.0, m, CS, True).flow)
+    assert flows == {d0.flow}, flows
+    # a real change of the flow still goes through
+    assert ot.decide(H0 + 900, 3.0, room + 2.0, 20.0, m, CS, True).flow > d0.flow
+
 
 if __name__ == "__main__":
     run_all(globals())

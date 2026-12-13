@@ -494,10 +494,12 @@
         "data": {
           "control": "Steering",
           "ot_max_starts": "At most this many starts per 24 hours",
+          "ot_start_eur": "Cost of a start",
           "ot_device": "OpenTherm box"
         },
         "data_description": {
-          "ot_max_starts": "0 = no limit (starts then only cost their extra electricity).",
+          "ot_max_starts": "0 = no limit (each start still counts its electricity and the cost of a start).",
+          "ot_start_eur": "What a start is worth avoiding beyond its electricity: wear, and the hour the heat pump rests after a stop. Roost then only stops and starts again when that pays more than this.",
           "ot_device": "Pick the box as a device: Roost finds its entities itself."
         },
         "sections": {
@@ -541,7 +543,7 @@
           },
           "ot_limits": {
             "name": "Lowest and highest flow",
-            "description": "Folded away when the box keeps its own limits.",
+            "description": "Folded away when the box keeps its own limits. It shows the box's values; what you save here is also set on the box, so Roost and the box always show the same.",
             "data": {
               "ot_min_flow": "Lowest flow",
               "ot_max_flow": "Highest flow"

@@ -1,6 +1,6 @@
 /* Roost card - served by the roost integration. */
 (() => {   // own scope: safe if the file is loaded twice as a classic script (legacy frontend + a manual resource)
-const CARD_VERSION = "0.9.0";
+const CARD_VERSION = "0.9.1";
 
 // Plain ES2017 on purpose (no ?. / ??), ASCII only (\u escapes): wall tablets often run an older browser.
 const nn = (a, b) => (a === null || a === undefined ? b : a);
@@ -175,6 +175,13 @@ for (const [lang, words] of Object.entries({
   de: { r_adv: "Letzte {n} Tage, pro Woche", r_store: "Speichern brachte {v}", r_top: "bis {t}", r_eco1: "Eco {t}", r_more: "kostet {v} mehr", r_less: "spart {v}", r_same: "macht nichts aus", r_colder: "etwas k\u00e4lter", r_line: "Komfort {lo}\u2013{hi}", r_at: "warm um {t}", r_week: "je Wochentag", r_eco: "sonst mindestens {v}", r_box: "Box im Ersatzbetrieb {v}" },
   fr: { r_adv: "{n} derniers jours, par semaine", r_store: "le stockage a rapport\u00e9 {v}", r_top: "jusqu\u2019\u00e0 {t}", r_eco1: "\u00e9co {t}", r_more: "co\u00fbte {v} de plus", r_less: "\u00e9conomise {v}", r_same: "ne change rien", r_colder: "un peu plus froid", r_line: "Confort {lo}\u2013{hi}", r_at: "chaud \u00e0 {t}", r_week: "par jour", r_eco: "sinon au moins {v}", r_box: "bo\u00eetier en secours {v}" },
 })) Object.assign(T[lang], words);
+// 28-11-2026: a day not checked (a setting changed) shows the model's estimate, marked; the month "about" with them
+for (const [lang, words] of Object.entries({
+  en: { sv_est: "estimated", sv_with_est: "about {v} with {n} estimated", n_month: "month" },
+  nl: { sv_est: "geschat", sv_with_est: "ongeveer {v} met {n} geschat", n_month: "maand" },
+  de: { sv_est: "gesch\u00e4tzt", sv_with_est: "etwa {v} mit {n} gesch\u00e4tzt", n_month: "Monat" },
+  fr: { sv_est: "estim\u00e9", sv_with_est: "environ {v} avec {n} estim\u00e9(s)", n_month: "mois" },
+})) Object.assign(T[lang], words);
 // defrosting (v0.9): expected per plan hour (defrost_min), and what was seen in the last 48 h (defrost_seen)
 for (const [lang, words] of Object.entries({
   en: { df_exp: "defrosting expected ~{m} min", df_leg: "one defrost expected", df_one: "about one defrost around this hour", df_seen: "Defrosted, last 48 h: {l}" },
@@ -287,6 +294,7 @@ const SAVING_QUALITY = {
     "missing_measurements": "Too few complete measurements.",
     "energy_mismatch": "Modelled heating electricity differs too much from the meter.",
     "temperature_mismatch": "The replayed room temperature differs too much from measurements.",
+    "calibration_limit": "The house model is too far off this day to compare with.",
     "settings_changed": "Comfort settings changed during this day."
   },
   "nl": {
@@ -302,6 +310,7 @@ const SAVING_QUALITY = {
     "missing_measurements": "Er zijn te weinig volledige metingen.",
     "energy_mismatch": "Het gesimuleerde verwarmingsverbruik wijkt te veel af van de meter.",
     "temperature_mismatch": "De gesimuleerde kamertemperatuur wijkt te veel af van de metingen.",
+    "calibration_limit": "Het huismodel zit deze dag te ver naast de werkelijkheid om te vergelijken.",
     "settings_changed": "De comfortinstellingen zijn tijdens deze dag veranderd."
   },
   "de": {
@@ -317,6 +326,7 @@ const SAVING_QUALITY = {
     "missing_measurements": "Zu wenige vollst\u00e4ndige Messungen.",
     "energy_mismatch": "Der simulierte Heizstrom weicht zu stark vom Z\u00e4hler ab.",
     "temperature_mismatch": "Die simulierte Raumtemperatur weicht zu stark von Messungen ab.",
+    "calibration_limit": "Das Hausmodell liegt an diesem Tag zu weit daneben f\u00fcr einen Vergleich.",
     "settings_changed": "Die Komforteinstellungen wurden im Tagesverlauf ge\u00e4ndert."
   },
   "fr": {
@@ -332,6 +342,7 @@ const SAVING_QUALITY = {
     "missing_measurements": "Trop peu de mesures compl\u00e8tes.",
     "energy_mismatch": "La consommation simul\u00e9e diff\u00e8re trop du compteur.",
     "temperature_mismatch": "La temp\u00e9rature simul\u00e9e diff\u00e8re trop des mesures.",
+    "calibration_limit": "Le mod\u00e8le de la maison est trop loin de la r\u00e9alit\u00e9 ce jour-l\u00e0 pour comparer.",
     "settings_changed": "Les r\u00e9glages de confort ont chang\u00e9 pendant cette journ\u00e9e."
   }
 };
@@ -452,7 +463,7 @@ const T2 = {
         cl_heating_curve: "The pump picks its water temperature from the outside temperature; Roost decides when it heats.",
         cl_opentherm: "The thermostat asks for a water temperature and the pump follows it; Roost moves the room setpoint.",
         cl_opentherm_smart: "",
-        cl_roost: "Roost plans the water temperature itself and falls back to its learned heating curve.",
+        cl_roost: "Roost plans the water temperature itself and falls back to its learned heating curve.", c_ot_follows: "the box follows Roost", c_ot_fallback: "the box is on its fallback curve", c_ot_idle: "Roost is not steering now (box on its own curve)", cp_roost: "Roost OT",
         c_checked: "checked, {d} days", c_unknown: "Not checked yet: too few jumps in the thermostat's request ({n} of 10).",
         c_nocheck: "Roost can only check the heating curve and OpenTherm against how the pump answers.",
         c_mis_head: "Set to {s}, but the pump acts like {d}",
@@ -498,7 +509,7 @@ const T2 = {
         cl_heating_curve: "De pomp kiest de watertemperatuur op de buitentemperatuur; Roost bepaalt wanneer hij stookt.",
         cl_opentherm: "De thermostaat vraagt een watertemperatuur en de pomp volgt die; Roost verschuift het kamersetpoint.",
         cl_opentherm_smart: "",
-        cl_roost: "Roost plant zelf de watertemperatuur en valt terug op zijn geleerde stooklijn.",
+        cl_roost: "Roost plant zelf de watertemperatuur en valt terug op zijn geleerde stooklijn.", c_ot_follows: "het kastje volgt Roost", c_ot_fallback: "het kastje stookt op de stooklijn bij terugval", c_ot_idle: "Roost stuurt nu niet (kastje op zijn eigen stooklijn)", cp_roost: "Roost OT",
         c_checked: "getoetst, {d} dagen", c_unknown: "Nog niet getoetst: te weinig sprongen in de vraag van de thermostaat ({n} van 10).",
         c_nocheck: "Roost kan alleen stooklijn en OpenTherm toetsen aan hoe de pomp reageert.",
         c_mis_head: "Ingesteld op {s}, maar de pomp gedraagt zich als {d}",
@@ -581,7 +592,7 @@ class RoostCard extends HTMLElement {
   _et(k) { const own = (EN_T[this._lang()] || EN_T.en)[k]; return own === undefined ? EN_T.en[k] : own; }
   _why(code, args, text) {
     const tpl = code && ((WHY[this._lang()] || WHY.en)[code] || WHY.en[code]);
-    if (!tpl) return text || "";
+    if (!tpl) return this._esc(text || "");
     return tpl.replace(/\{(\w+)\}/g, (m, k) => {
       if (!args || args[k] === undefined || args[k] === null) return m;
       // the OpenTherm box's state code in words (curve_ha_offline -> "Home Assistant is away"); unknown codes as they are
@@ -691,7 +702,7 @@ class RoostCard extends HTMLElement {
     const seg = hist ? `<div class="seg tabs" data-k="seg">${segv("plan", "ahead")}${segv("table", "tab_table")}${segv("history", "back")}<span data-v="energy" class="${this._view === "energy" ? "on" : ""}" role="button" tabindex="0">${this._et("tab")}</span></div>` : "";
     const gear = `<button class="setgear${this._open === "settings" ? " on" : ""}" aria-label="${this._t("n_settings")}" title="${this._t("n_settings")}" aria-expanded="${this._open === "settings"}"><ha-icon icon="mdi:tune-variant"></ha-icon></button>`;
     let html = `<div class="head" data-k="head"><div class="ico" title="${this._t("go_integration")}"><ha-icon icon="mdi:bird"></ha-icon></div>` +
-      `<div class="ht"><div class="tt">${title}</div><div class="sub">${reason}</div></div>${gear}</div>`;
+      `<div class="ht"><div class="tt">${this._esc(title)}</div><div class="sub">${reason}</div></div>${gear}</div>`;
     const ready = this._sib("ready");
     html += this._alerts(a);
     if (this._err) html += `<div class="alert red" role="alert" data-k="err"><ha-icon icon="mdi:alert-outline"></ha-icon><span><b>${this._st("failed")}</b> ${this._esc(this._err.text)}</span></div>`;
@@ -795,14 +806,9 @@ class RoostCard extends HTMLElement {
     for (let t = X0; t <= X1 + 1e-9; t += 0.25) { const v = need(t); if (v === null) break; needPts.push([t, v]); }
     const ys = [room].concat(pts.map((p) => p[1]), cloud.map((c) => c[1]), needPts.map((p) => p[1]));
     const lo = Math.floor((Math.min.apply(null, ys) - 2) / 5) * 5, hi = Math.ceil((Math.max.apply(null, ys) + 3) / 5) * 5;
-    // the five points of the app evenly over the width; straight between them (each stretch on its own scale)
-    const x = (t) => {
-      if (t <= X0) return L;
-      let i = 0;
-      while (i < xs.length - 2 && t > xs[i + 1]) i++;
-      const f = Math.min(1, (t - xs[i]) / (xs[i + 1] - xs[i]));
-      return L + (i + f) / (xs.length - 1) * (VW - L - R);
-    };
+    // a plain linear outdoor axis: the five points of the app at their own temperature (27-11-2026: spread evenly, the
+    // stretch of -20..9 where every measured hour lies was as wide as 9..15, and the cloud sat squeezed against 9)
+    const x = (t) => L + (Math.min(X1, Math.max(X0, t)) - X0) / ((X1 - X0) || 1) * (VW - L - R);
     const y = (v) => TOP + (hi - v) / (hi - lo) * (VH - TOP - B);
     const path = (list) => list.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join(" ");
     let g = "";
@@ -811,10 +817,10 @@ class RoostCard extends HTMLElement {
         `<text x="${(x(X1) - 4).toFixed(1)}" y="${TOP + 11}" text-anchor="end" class="axis">${this._ct("cz")}</text>`;
     }
     for (let v = lo; v <= hi; v += 5) g += `<line x1="${L}" x2="${VW - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="grid"/><text x="${L - 5}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end" class="axis">${v}\u00b0</text>`;
-    a.points.forEach((p) => {       // the x axis on the five points of the app
-      g += `<line x1="${x(p[0]).toFixed(1)}" x2="${x(p[0]).toFixed(1)}" y1="${TOP}" y2="${VH - B}" class="grid vgrid"/>` +
-        `<text x="${x(p[0]).toFixed(1)}" y="${VH - 18}" text-anchor="${p[0] <= X0 ? "start" : (p[0] >= X1 ? "end" : "middle")}" class="axis">${this._num(p[0], 0)}\u00b0</text>`;
-    });
+    for (let t = Math.ceil(X0 / 5) * 5; t <= X1 + 1e-9; t += 5) {     // the x axis every 5 degrees
+      g += `<line x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${TOP}" y2="${VH - B}" class="grid vgrid"/>` +
+        `<text x="${x(t).toFixed(1)}" y="${VH - 18}" text-anchor="${t <= X0 ? "start" : (t >= X1 ? "end" : "middle")}" class="axis">${this._num(t, 0)}\u00b0</text>`;
+    }
     g += `<text x="${((L + VW - R) / 2).toFixed(1)}" y="${VH - 3}" text-anchor="middle" class="axis">${this._ct("x_axis")} \u2192</text>` +
       `<text x="${L}" y="${TOP - 10}" class="axis">${this._ct("y_axis")}</text>`;
     cloud.forEach((c) => { g += `<circle cx="${x(c[0]).toFixed(1)}" cy="${y(c[1]).toFixed(1)}" r="1.7" class="ccloud"/>`; });
@@ -876,7 +882,7 @@ class RoostCard extends HTMLElement {
   _rooms(list) {
     const chips = list.map((r) => {
       const cold = r.active_now && r.temperature < r.minimum;
-      return `<span class="room${cold ? " cold" : ""}" title="${r.from}:00\u2013${r.to}:00"><b>${r.name}</b> ${this._num(r.temperature, 1)}${DEG}` +
+      return `<span class="room${cold ? " cold" : ""}" title="${r.from}:00\u2013${r.to}:00"><b>${this._esc(r.name)}</b> ${this._num(r.temperature, 1)}${DEG}` +
         ` \u00b7 ${this._t("min")} ${this._num(r.minimum, 1)} <i>(${r.from}\u2013${r.to})</i></span>`;
     });
     return `<div class="rooms" data-k="rooms">${chips.join("")}</div>`;
@@ -902,6 +908,13 @@ class RoostCard extends HTMLElement {
   }
   _ctrlState(a) {
     // what the pump runs on: reported by the pump itself (Weheat), else the user's setting; checked by the steps
+    // Roost writing the water temperature itself (an OpenTherm box like the THRM ONE): that is how it runs, whatever the
+    // step check sees (it reads Weheat's own setpoint, which does not step with the box). Steering only in active mode;
+    // a warning only for a real fallback of the box (ot.fallback), not for shadow/off/pause where it is on its curve by design
+    const ot = a.opentherm;
+    if (ot && ot.control === "opentherm")
+      return { set: "roost", det: "roost", at: null, mis: false, ok: !ot.fallback, checkable: true, check: {}, ot: true,
+        steering: !!ot.steering, fallback: ot.fallback || null };
     const set = a.control_method || null, det = a.control_detected || "unknown";
     const checkable = set === "heating_curve" || set === "opentherm";
     return { set, det, at: a.control_reported_at || null, mis: !!a.control_mismatch, ok: checkable && set === det, checkable,
@@ -942,7 +955,7 @@ class RoostCard extends HTMLElement {
     if (c.set || c.det !== "unknown") {
       const k = c.set || c.det, name = this._t("cp_" + k) || this._t("c_" + k) || k;
       const mark = c.mis ? " ?" : (c.ok ? " \u2713" : "");
-      out.push(pl("ctrl", "ctrl" + (c.mis ? " amber" : ""), `<ha-icon icon="mdi:thermostat"></ha-icon>${name}<b>${mark}</b>`));
+      out.push(pl("ctrl", "ctrl" + (c.mis || (c.ot && c.fallback) ? " amber" : ""), `<ha-icon icon="mdi:thermostat"></ha-icon>${name}<b>${mark}</b>`));
     }
     // the heating curve the house needs (Roost's advice), its own pill: the value at 0 degrees outside
     const cs = this._sib("heating_curve");
@@ -956,7 +969,8 @@ class RoostCard extends HTMLElement {
     if (sv !== null || this._sib("saving_next_24h") || a.saving_calc !== undefined) {
       // unknown is said in words: a lone dash read as "saves nothing"; a negative saving is a plan that costs more
       out.push(pl("saving", "saving", sv === null ? `<span class="mute">${this._t("n_sav_unknown")}</span>` :
-        `${this._t(sv < 0 ? "n_costs" : "n_saves")} <b class="${sv < 0 ? "bad" : "good"}">${this._money(Math.abs(sv))}</b>`));
+        `${this._t(sv < 0 ? "n_costs" : "n_saves")} <b class="${sv < 0 ? "bad" : "good"}">${this._money(Math.abs(sv))}</b>` +
+        this._monthTag()));
     }
     return `<div class="pills" data-k="pills">${out.join("")}</div>`;
   }
@@ -1021,14 +1035,22 @@ class RoostCard extends HTMLElement {
       line = this._fill("c_mis_line", { n: nn(ch.steps, "\u2014"), how: this._t(c.det === "opentherm" ? "c_followed" : "c_notfollowed") });
     } else {
       const k = c.set || c.det;
-      head = `${nm(k)} <span class="mute">${c.ok ? "\u00b7 " + this._fill("c_checked", { d: nn(ch.days, 7) }) : ""}</span>`;
+      head = `${nm(k)} <span class="mute">${c.ot ? "\u00b7 " + this._t(c.fallback ? "c_ot_fallback" : (c.steering ? "c_ot_follows" : "c_ot_idle"))
+        : (c.ok ? "\u00b7 " + this._fill("c_checked", { d: nn(ch.days, 7) }) : "")}</span>`;
       line = this._t("cl_" + k) || "";
-      if (!c.ok) { icon = "mdi:help-circle-outline"; line += " " + (!c.checkable ? this._t("c_nocheck") : this._fill("c_unknown", { n: nn(ch.steps, 0) })); }
+      if (c.ot) { if (c.fallback) { icon = "mdi:alert-outline"; cls = "amber"; } }
+      else if (!c.ok) { icon = "mdi:help-circle-outline"; line += " " + (!c.checkable ? this._t("c_nocheck") : this._fill("c_unknown", { n: nn(ch.steps, 0) })); }
     }
-    if (c.set) line += ` <span class="mute">(${this._fill("c_weheat_at", { t: this._when(c.at) })})</span>`;
+    if (c.set && !c.ot) line += ` <span class="mute">(${this._fill("c_weheat_at", { t: this._when(c.at) })})</span>`;
     // only the Weheat app changes it: no buttons here, just where to do it
     return `<div class="panel ${cls}"><div class="prow"><ha-icon icon="${icon}"></ha-icon><div class="phead">${head}</div></div>` +
       `<div class="pline">${line}</div>${c.mis ? `<div class="pline">${this._t("c_app")}</div>` : ""}</div>`;
+  }
+  // the month so far beside the expected saving (the pill): checked days plus the estimated ones, "about"
+  _monthTag() {
+    const sm = this._sib("saving_month"), at = (sm && sm.attributes) || {}, v = at.estimated;
+    if (typeof v !== "number") return "";
+    return ` <small class="mute">\u00b7 ${this._t("n_month")} ${(at.estimated_days || []).length ? "\u2248 " : ""}${this._money(v)}</small>`;
   }
   _savingPanel(a) {
     const sc = a.saving_calc, s24 = this._sib("saving_next_24h");
@@ -1048,9 +1070,17 @@ class RoostCard extends HTMLElement {
       const at = sm.attributes || {}, v = parseFloat(sm.state), inc = (at.included_days || []).length;
       bits.push(`${this._t("sv_month")} <b class="${isNaN(v) ? "" : (v < 0 ? "bad" : "good")}">${isNaN(v) ? "\u2014" : this._money(v)}</b>` +
         ` <button class="chip calpill${this._calOpen ? " on" : ""}"><ha-icon icon="mdi:calendar-check"></ha-icon>${inc}/${nn(at.days_expected, inc)} ${this._t("sv_days")}</button>` +
-        (at.partial ? ` <small class="mute">${this._t("sv_partial")}</small>` : ""));
+        ((at.estimated_days || []).length && typeof at.estimated === "number" ?
+          ` <small class="mute">(${this._fill("sv_with_est", { v: this._money(at.estimated), n: at.estimated_days.length })})</small>` : "") +
+        // days that are neither checked nor estimated (absent, or left out for another reason): still not representative
+        ((at.absent_days || []).length || (at.excluded_days || []).length > (at.estimated_days || []).length || (at.partial && !(at.estimated_days || []).length) ?
+          ` <small class="mute">${this._t("sv_partial")}</small>` : ""));
     }
     if (sy && !isNaN(parseFloat(sy.state))) bits.push(`${this._t("sv_yday")} <b>${this._money(parseFloat(sy.state))}</b>`);
+    else if (sy && typeof (sy.attributes || {}).model_estimate === "number" &&
+             ((sy.attributes.quality || {}).reasons || []).length > 0 &&
+             sy.attributes.quality.reasons.every((r) => r === "settings_changed"))
+      bits.push(`${this._t("sv_yday")} <b>\u2248 ${this._money(sy.attributes.model_estimate)}</b> <small class="mute">${this._t("sv_est")}</small>`);
     else if (sy) bits.push(`${this._t("sv_yday")} <b>\u2014</b> <small class="mute">${this._t("sv_unsure")}</small>`);
     if (bits.length) html += `<div class="pline">${bits.join(" \u00b7 ")}</div>`;
     if (sm) html += this._savingParts(sm.attributes || {}, parseFloat(sm.state));
@@ -1080,7 +1110,7 @@ class RoostCard extends HTMLElement {
   _sv(k) { const own = (SV_T[this._lang()] || SV_T.en)[k]; return own === undefined ? SV_T.en[k] : own; }
 
   _settingsAll(a) {
-    const c = this._ctrlState(a);
+    const c = { set: a.control_method || null, at: a.control_reported_at || null };
     // how the pump is controlled: as it reports it; only the Weheat app changes it
     const ctrl = `<div class="sec">${this._t("c_title")}</div>` + (c.set ?
       `<div class="pline"><b>${this._t("c_" + c.set) || this._esc(c.set)}</b> \u00b7 ${this._fill("c_weheat_at", { t: this._when(c.at) })}</div>` :
@@ -1227,7 +1257,7 @@ class RoostCard extends HTMLElement {
     let edit = list.map((p, j) => `<div class="wper" data-k="wp-${this._wkDay}-${j}">${tf(j, 0, p[0])} \u2013 ${tf(j, 1, p[1])}` +
       `<button class="mini del" data-wdel="${j}" title="${this._t("w_del")}" aria-label="${this._t("w_del")}">\u00d7</button></div>`).join("");
     if (!list.length) edit = `<div class="ts">${this._t("w_empty")}</div>`;
-    const msg = this._wkMsg ? `<div class="wmsg ${this._wkMsg.ok ? "ok" : "err"}">${this._wkMsg.text}</div>` : "";
+    const msg = this._wkMsg ? `<div class="wmsg ${this._wkMsg.ok ? "ok" : "err"}">${this._esc(this._wkMsg.text)}</div>` : "";
     return `<div class="week"><div class="srow"><span>${this._t("w_title")}</span><span class="wtog">` +
       `<button class="mini${on ? "" : " on"}" data-wmode="0">${this._t("w_off")}</button><button class="mini${on ? " on" : ""}" data-wmode="1">${this._t("w_on")}</button></span></div>` +
       (on || this._wkOpen ? `<div class="wgrid">${rows}<div class="waxis"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>` +
@@ -1359,7 +1389,7 @@ class RoostCard extends HTMLElement {
     return [
       [".seg.tabs span[data-v]", (el) => { this._view = el.dataset.v; draw(); }],
       [".rng span[data-r]", (el) => { this._range = parseInt(el.dataset.r, 10); draw(); }],
-      [".erng span[data-ep]", (el) => { this._ePer = el.dataset.ep; this._eOpen = null; draw(); }],
+      [".erng span[data-ep]", (el) => { this._ePer = el.dataset.ep; this._eOpen = null; this._eErrAt = 0; draw(); }],
       [".etab .er[data-es]", (el) => { const k = el.dataset.es; this._eOpen = this._eOpen === k ? null : k; draw(); }],
       [".ecsv", () => this._energyCsv()],
       [".lhead", () => { this._logOpen = !this._logOpen; draw(); }],
@@ -1427,7 +1457,8 @@ class RoostCard extends HTMLElement {
       ["[data-wadd]", () => {
         const list = this._weekDraft(at())[WEEKDAYS[this._wkDay]];
         const last = list.length ? Math.max.apply(null, list.map((p) => (p[1] > p[0] ? p[1] : 1440))) : 7 * 60;
-        const s = Math.min(1380, last + 60);
+        if (last >= 1380) return;                 // the day is full to midnight: no room for another period
+        const s = last + 60;
         list.push([s, Math.min(1440, s + 120)]); list.sort((x, y) => x[0] - y[0]); this._wkMsg = null; draw();
       }],
       ["[data-wcopy]", (el) => {
@@ -1809,7 +1840,7 @@ class RoostCard extends HTMLElement {
       `<span>${this._t("t_room")} ${this._t("t_exp")}</span><span>${this._t("price")}</span><span>kWh</span></div>${rows}`;
   }
   _tableBack() {
-    if (!this._hist || Date.now() - (this._histAt || 0) > 300000) this._fetchHist();
+    if ((!this._hist || Date.now() - (this._histAt || 0) > 300000) && !this._retryWait(this._histErrAt)) this._fetchHist();
     if (!this._hist) return `<div class="tsec">${this._t("t_back7")}</div><div class="na">${this._histErr || this._t("h_loading")}</div>`;
     const d = this._hist, hours = (d.hours || []).slice().sort((x, y) => y.ts - x.ts);
     if (!hours.length) return "";
@@ -1865,8 +1896,12 @@ class RoostCard extends HTMLElement {
     if (this._eLoading === per || !this._hass) return;
     this._eLoading = per;
     this._hass.callWS({ type: "roost/energy", entity_id: this._config.entity, period: per }).then((d) => {
-      this._eData[per] = { d, at: Date.now() }; this._eErr = null; this._eLoading = null; this._render();
-    }).catch((e) => { this._eErr = String((e && e.message) || e); this._eLoading = null; this._render(); });
+      this._eData[per] = { d, at: Date.now() }; this._eErr = null; this._eErrAt = 0; this._eLoading = null; this._render();
+    }).catch((e) => {
+      // after a failure wait before asking again: a render asks for data it lacks, and a failing call answered
+      // at once kept the card asking in a loop while the tab was open (bug hunt 01-12-2026)
+      this._eErr = String((e && e.message) || e); this._eErrAt = Date.now(); this._eLoading = null; this._render();
+    });
   }
   _eLabel(r, per, first) {
     const t = new Date(r.start * 1000), loc = this._locale();
@@ -1938,7 +1973,7 @@ class RoostCard extends HTMLElement {
   }
   _energyBody() {
     const per = this._ePer || "day", got = this._eData && this._eData[per];
-    if ((!got || Date.now() - got.at > 300000) && this._eLoading !== per) this._fetchEnergy(per);
+    if ((!got || Date.now() - got.at > 300000) && this._eLoading !== per && !this._retryWait(this._eErrAt)) this._fetchEnergy(per);
     const p = (v) => `<span data-ep="${v}" class="${per === v ? "on" : ""}" role="button" tabindex="0">${this._et(v)}</span>`;
     let html = `<div class="hbar"><div class="seg erng">${p("hour")}${p("day")}${p("week")}${p("month")}</div>` +
       `<button class="ecsv"${got ? "" : " disabled"}><ha-icon icon="mdi:file-delimited-outline"></ha-icon>${this._et("csv")}</button></div>`;
@@ -2000,8 +2035,11 @@ class RoostCard extends HTMLElement {
     if (this._loading || !this._hass) return;
     this._loading = true;
     this._hass.callWS({ type: "roost/history", entity_id: this._config.entity, days: 7 }).then((d) => {
-      this._hist = d; this._histAt = Date.now(); this._histErr = null; this._loading = false; this._render();
-    }).catch((e) => { this._histErr = String((e && e.message) || e); this._loading = false; this._render(); });
+      this._hist = d; this._histAt = Date.now(); this._histErr = null; this._histErrAt = 0; this._loading = false; this._render();
+    }).catch((e) => { this._histErr = String((e && e.message) || e); this._histErrAt = Date.now(); this._loading = false; this._render(); });
+  }
+  // a call that failed is asked again after a pause only (each render would ask at once)
+  _retryWait(at) { return !!at && Date.now() - at < 30000;
   }
 
   _histSlice() {
@@ -2014,7 +2052,7 @@ class RoostCard extends HTMLElement {
   }
 
   _histBody() {
-    if (!this._hist || Date.now() - (this._histAt || 0) > 300000) this._fetchHist();
+    if ((!this._hist || Date.now() - (this._histAt || 0) > 300000) && !this._retryWait(this._histErrAt)) this._fetchHist();
     if (!this._hist) return `<div class="na">${this._histErr || this._t("h_loading")}</div>`;
     const s = this._histSlice();
     if (!s.hours.length) return this._rangeBar() + `<div class="na">${this._t("h_nodata")}</div>`;

@@ -270,7 +270,7 @@ class Notices:
                 self.h._airing_from = None
                 self.h.mem.last_write = None          # back to the plan at once, not after the change interval
             # the room is not what the plan expected any more: plan afresh
-            self.h.hass.async_create_background_task(self.h._async_tick(None, force_plan="window"), "roost: plan after airing")
+            self.h.spawn(self.h._async_tick(None, force_plan="window"), "plan after airing")
             self.h._notify()
 
     def ready_eta(self) -> tuple[str, datetime | None]:

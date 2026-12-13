@@ -425,5 +425,35 @@ def test_solar_is_free_for_the_heat_pump_once_the_battery_is_full_enough():
     none = value.compute(value.EnergyInputs(import_price=[0.30] * 3, export_price=[0.05] * 3, pv_kwh=[0, 3, 0], load_kwh=[0.5] * 3))
     assert none.value[1] == 0.05 and none.surplus_kwh[1] == 2.5         # no battery: the surplus is exported anyway
 
+
+def test_saving_values_the_end_state_by_how_the_plan_goes_on():
+    """28-11-2026: the plan looks ~30 hours ahead but reports 24. Heat stored by day for an evening peak just after
+    the 24 hours was valued at the last reported hours' price at 60 % and made the cheapest plan show a loss. Now both
+    end states go on with the plan's own steps to the end of the horizon; the breakdown still adds up."""
+    s = planner.Settings(comfort=20.0, day_min=19.5, night_min=19.5, store_max=22.5, sp_min=19.0)
+    peak = [0.33] * 22 + [0.36, 0.37] + [0.45] * 6 + [0.33] * 6           # the peak just after the 24 hours
+    hs = [planner.HourIn(t_out=1.0, wind=4.0, rad=0.0, p_grid=p, p_own=p, hour=(18 + i) % 24) for i, p in enumerate(peak)]
+    for ot, now in ((True, 2.25), (False, 20.0)):
+        p = planner.plan_ot(HOUSE, PUMP, s, hs, 20.2, 0.0, now, report=24) if ot else \
+            planner.plan(HOUSE, PUMP, s, hs, 20.2, 0.0, now, report=24, w_now=2.0)
+        b = p.breakdown
+        assert len(p.hours) == 24
+        assert abs(b["b_cost"] + b["b_end"] - b["cost"] - b["end"] - b["saving"]) < 0.01, b
+        assert math.isfinite(p.saving)
+    # reported over the whole horizon: the old end value, unchanged
+    full = planner.plan_ot(HOUSE, PUMP, s, hs, 20.2, 0.0, 2.25, report=len(hs))
+    assert len(full.hours) == len(hs) and math.isfinite(full.saving)
+
+
+def test_a_lowest_output_above_the_maximum_still_plans():
+    """Bug hunt 01-12-2026: a lowest output (set or learned) above what the unit makes left only 'off' and a running
+    unit stopped every plan with a ValueError; its maximum is then the one level."""
+    s = planner.Settings(comfort=20.0, ot_q_min=9.0)
+    assert s.levels(5.0) == [0.0, 5.0]
+    hs = [planner.HourIn(t_out=-2.0, wind=4.0, rad=0.0, p_grid=0.3, p_own=0.3) for _ in range(6)]
+    p = planner.plan_ot(HOUSE, PUMP, s, hs, 19.8, 0.0, 3.0, report=6)
+    assert len(p.hours) == 6
+
+
 if __name__ == "__main__":
     run_all(dict(globals()))

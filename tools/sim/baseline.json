@@ -2,19 +2,19 @@
  "cold/1": {
   "ot": {
    "below_min": 0,
-   "cost": 39.891,
-   "short": 0.02,
-   "starts": 1
+   "cost": 27.064,
+   "short": 0.04,
+   "starts": 4
   },
   "roost": {
    "below_min": 0,
-   "cost": 41.808,
-   "short": 1.34,
+   "cost": 27.142,
+   "short": 1.24,
    "starts": 1
   },
   "steady": {
    "below_min": 0,
-   "cost": 43.369,
+   "cost": 27.827,
    "short": 1.04,
    "starts": 1
   }
@@ -22,19 +22,19 @@
  "fixed/1": {
   "ot": {
    "below_min": 0,
-   "cost": 16.679,
-   "short": 0.11,
-   "starts": 5
+   "cost": 16.749,
+   "short": 0.09,
+   "starts": 3
   },
   "roost": {
    "below_min": 0,
-   "cost": 17.413,
+   "cost": 16.727,
    "short": 1.21,
    "starts": 1
   },
   "steady": {
    "below_min": 0,
-   "cost": 18.29,
+   "cost": 17.263,
    "short": 0.56,
    "starts": 1
   }
@@ -42,19 +42,19 @@
  "home/1": {
   "ot": {
    "below_min": 0,
-   "cost": 16.002,
+   "cost": 16.547,
    "short": 0.0,
-   "starts": 6
+   "starts": 5
   },
   "roost": {
    "below_min": 0,
-   "cost": 17.406,
-   "short": 0.48,
-   "starts": 1
+   "cost": 16.622,
+   "short": 0.5,
+   "starts": 2
   },
   "steady": {
    "below_min": 0,
-   "cost": 18.02,
+   "cost": 17.157,
    "short": 0.39,
    "starts": 1
   }
@@ -62,15 +62,15 @@
  "home/2": {
   "ot": {
    "below_min": 0,
-   "cost": 10.516,
+   "cost": 10.689,
    "short": 0.0,
-   "starts": 5
+   "starts": 6
   },
   "roost": {
    "below_min": 0,
-   "cost": 11.64,
-   "short": 0.25,
-   "starts": 2
+   "cost": 11.734,
+   "short": 0.17,
+   "starts": 1
   },
   "steady": {
    "below_min": 0,
@@ -82,19 +82,19 @@
  "radiators/1": {
   "ot": {
    "below_min": 0,
-   "cost": 22.786,
-   "short": 0.0,
+   "cost": 22.304,
+   "short": 0.06,
    "starts": 4
   },
   "roost": {
    "below_min": 0,
-   "cost": 24.163,
+   "cost": 22.457,
    "short": 0.61,
-   "starts": 2
+   "starts": 3
   },
   "steady": {
    "below_min": 0,
-   "cost": 25.542,
+   "cost": 23.603,
    "short": 0.0,
    "starts": 1
   }
@@ -102,9 +102,9 @@
  "spring/1": {
   "ot": {
    "below_min": 0,
-   "cost": 6.889,
+   "cost": 6.89,
    "short": 0.0,
-   "starts": 5
+   "starts": 6
   },
   "roost": {
    "below_min": 0,
@@ -122,19 +122,19 @@
  "volatile/1": {
   "ot": {
    "below_min": 0,
-   "cost": 13.074,
+   "cost": 13.377,
    "short": 0.0,
-   "starts": 5
+   "starts": 3
   },
   "roost": {
    "below_min": 0,
-   "cost": 15.484,
+   "cost": 14.764,
    "short": 0.94,
    "starts": 2
   },
   "steady": {
    "below_min": 0,
-   "cost": 16.927,
+   "cost": 16.17,
    "short": 0.56,
    "starts": 1
   }

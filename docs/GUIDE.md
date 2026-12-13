@@ -667,7 +667,8 @@ that has not set this up yet gets the blocks opened and ticked from the Energy d
 | Steering | *Thermostat* (Roost sets a room temperature) or *OpenTherm* (Roost asks for a flow temperature) |
 | OpenTherm box | Pick the box as a **device**. Roost finds its entities on it and lists what it found |
 | Pick by hand (folded) | Another box, or to correct what was found: flow setpoint (`number`), state of the box (`sensor`), control mode (`select`) — these three are required over OpenTherm — and optional: highest flow the heat pump accepts, communication error, minimum on / off time, lowest / highest flow on the box, whether the fallback curve follows Roost, flow temperature, heating active, hot water active |
-| At most this many starts per 24 hours | 0 = no limit (starts then only cost their extra electricity) |
+| At most this many starts per 24 hours | 0 = no limit (a start then still counts its cost, see below) |
+| Cost of a start | €0.05: what a start is worth avoiding beyond its electricity (wear, and the hour the heat pump rests after a stop). Roost only stops and starts again when that pays more |
 | Lowest flow / Highest flow (folded away when the box keeps its own limits) | Never above what the heat pump accepts (Weheat: 40 °C) |
 | Quiet hours | On/off, from, until and the highest output in those hours: against the noise of the outdoor unit at night |
 | Advanced | Starting values Roost replaces with what it measures (lowest steady heat output, extra electricity per start) and the texts of the box's states (state value for *steered by Home Assistant*, the control mode options for Home Assistant and for the fallback curve) |

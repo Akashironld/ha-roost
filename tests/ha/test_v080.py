@@ -219,12 +219,12 @@ async def test_failed_learning_keeps_the_models_it_had(hass, entry):
     assert m.house is house and m.pump is pump and m.check == chk
 
 
-async def test_month_coverage_counts_absent_days(hass, entry):
-    """R22."""
+async def test_month_coverage_counts_absent_days(hass, entry, freezer):
+    """R22. On a fixed day: in the first two days of a month there is nothing to count (it skipped then, and a skip
+    made the nightly judges read the run as not green on 1 December 2026)."""
+    freezer.move_to("2026-11-20 12:00:00+01:00")
     m = entry.runtime_data
     today = dt_util.now().date()
-    if today.day < 3:
-        pytest.skip("needs two completed days in this month")
     first = today.replace(day=1).isoformat()
     m.log = replace(m.log, day_stats={first: {"saving": 0.1}})
     m.log = replace(m.log, saving_days={first: 0.1})

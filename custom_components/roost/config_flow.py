@@ -85,6 +85,7 @@ from .const import (
     CONF_OT_QUIET_FROM,
     CONF_OT_QUIET_MAX,
     CONF_OT_QUIET_TO,
+    CONF_OT_START_EUR,
     CONF_OT_START_KWH,
     CONF_OT_STATE,
     CONF_OT_STATE_OK,
@@ -499,7 +500,7 @@ def _suggest(hass: HomeAssistant, values: dict, found: dict) -> dict:
 
 OT_KEYS = [CONF_CONTROL, CONF_OT_FLOW, CONF_OT_STATE, CONF_OT_MODE, CONF_OT_MAX, CONF_OT_COMM, CONF_OT_STATE_OK, CONF_OT_MODE_HA,
            CONF_OT_MODE_CURVE, CONF_OT_Q_MIN, CONF_OT_MIN_FLOW, CONF_OT_MAX_FLOW, CONF_OT_START_KWH, CONF_OT_MIN_RUN, CONF_OT_MIN_OFF,
-           CONF_OT_FOLLOW, CONF_OT_FLOW_TEMP, CONF_OT_CH_ACTIVE, CONF_OT_DHW_ACTIVE, CONF_OT_MAX_STARTS, CONF_OT_QUIET,
+           CONF_OT_FOLLOW, CONF_OT_FLOW_TEMP, CONF_OT_CH_ACTIVE, CONF_OT_DHW_ACTIVE, CONF_OT_MAX_STARTS, CONF_OT_START_EUR, CONF_OT_QUIET,
            CONF_OT_QUIET_FROM, CONF_OT_QUIET_TO, CONF_OT_QUIET_MAX, CONF_OT_MIN_FLOW_NUM, CONF_OT_MAX_FLOW_NUM]
 
 
@@ -537,6 +538,7 @@ def opentherm_schema(manual_open: bool = False, limits_open: bool = True) -> vol
         vol.Optional(OT_DEVICE): selector.DeviceSelector(),
         vol.Optional(OT_MANUAL): section(entities, {"collapsed": not manual_open}),
         vol.Required(CONF_OT_MAX_STARTS, default=d[CONF_OT_MAX_STARTS]): _num(0, 24, 1),
+        vol.Required(CONF_OT_START_EUR, default=d[CONF_OT_START_EUR]): _num(0, 0.5, 0.01, "€"),
         vol.Optional(OT_LIMITS): section(vol.Schema({
             vol.Required(CONF_OT_MIN_FLOW, default=d[CONF_OT_MIN_FLOW]): _num(10, 40, 0.5, "°C"),
             vol.Required(CONF_OT_MAX_FLOW, default=d[CONF_OT_MAX_FLOW]): _num(25, 50, 0.5, "°C"),
@@ -626,6 +628,14 @@ def _check_opentherm(user_input: dict, opts: dict) -> dict[str, str]:
     if float(user_input.get(CONF_OT_MIN_FLOW, 20)) >= float(user_input.get(CONF_OT_MAX_FLOW, 40)):
         return {"base": "ot_limits"}
     return {}
+
+
+def _float_state(hass: HomeAssistant, eid: str | None) -> float | None:
+    st = hass.states.get(eid) if eid else None
+    try:
+        return float(st.state) if st is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _clean(d: dict) -> dict:
@@ -916,10 +926,18 @@ class RoostConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
             elif any(e.unique_id == pump and e.entry_id != entry.entry_id for e in self._async_current_entries()):
                 return self.async_abort(reason="already_configured")
             else:
+                new = _clean(user_input)
                 data = {k: v for k, v in entry.data.items() if k not in (CONF_HEAT_PUMP, CONF_THERMOSTAT)}
-                data.update(_clean(user_input))
-                return self.async_update_reload_and_abort(entry, data=data, unique_id=pump)
-        values = {k: entry.data[k] for k in (CONF_HEAT_PUMP, CONF_THERMOSTAT) if entry.data.get(k)}
+                data.update(new)
+                # the options flow keeps a copy of these too, and the options win (manager: data, then options): the
+                # new pump or thermostat in both, else it was ignored once the options had ever been saved
+                # (bug hunt 01-12-2026)
+                options = {k: v for k, v in entry.options.items() if k not in (CONF_HEAT_PUMP, CONF_THERMOSTAT)}
+                if entry.options:
+                    options.update(new)
+                return self.async_update_reload_and_abort(entry, data=data, options=options, unique_id=pump)
+        now = {**entry.data, **entry.options}
+        values = {k: now[k] for k in (CONF_HEAT_PUMP, CONF_THERMOSTAT) if now.get(k)}
         return self._form("reconfigure", schema, user_input or values, errors)
 
     async def async_step_house(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -1106,6 +1124,8 @@ class RoostOptionsFlow(OptionsFlow):
                 for k in OT_KEYS:
                     self.opts.pop(k, None)
                 self.opts.update(_clean(flat))
+                if flat.get(CONF_CONTROL) == "opentherm" and OT_LIMITS in user_input:
+                    await self._async_box_limits(flat)
                 return await self._async_saved()
         o = {**self.opts, **(_clean(flat) if user_input is not None else {})}    # after an error: what was just entered
         device = device or _ot_device_of(self.hass, o.get(CONF_OT_FLOW)) or _ot_device_of(self.hass, detect_opentherm(self.hass).get(CONF_OT_FLOW))
@@ -1113,8 +1133,17 @@ class RoostOptionsFlow(OptionsFlow):
         ents = {**{k: v for k, v in found.items() if not o.get(k)}, **{k: o[k] for k in OT_ENTITY_KEYS if o.get(k)}}
         missing = [k for k in (CONF_OT_FLOW, CONF_OT_STATE, CONF_OT_MODE) if not ents.get(k)]
         box_limits = bool(ents.get(CONF_OT_MIN_FLOW_NUM) and ents.get(CONF_OT_MAX_FLOW_NUM))
+        # the box's own limits when it has them: Roost steers within those, so the form shows the same numbers
+        limits = {k: o[k] for k in (CONF_OT_MIN_FLOW, CONF_OT_MAX_FLOW) if k in o}
+        if box_limits and user_input is None:
+            for key, num in ((CONF_OT_MIN_FLOW, CONF_OT_MIN_FLOW_NUM), (CONF_OT_MAX_FLOW, CONF_OT_MAX_FLOW_NUM)):
+                v = _float_state(self.hass, ents.get(num))
+                if v is not None:
+                    limits[key] = v
+        if user_input is None:
+            self._limits_shown = dict(limits)     # written to the box only what is changed from these
         values = {**{k: v for k, v in o.items() if k not in OT_ENTITY_KEYS}, OT_DEVICE: device, OT_MANUAL: ents,
-                  OT_LIMITS: {k: o[k] for k in (CONF_OT_MIN_FLOW, CONF_OT_MAX_FLOW) if k in o},
+                  OT_LIMITS: limits,
                   OT_QUIET_SECTION: {k: o[k] for k in (CONF_OT_QUIET, CONF_OT_QUIET_FROM, CONF_OT_QUIET_TO, CONF_OT_QUIET_MAX) if k in o},
                   ADVANCED: {k: o[k] for k in OT_ADVANCED_KEYS if k in o}}
         values = {k: v for k, v in values.items() if v is not None}
@@ -1124,13 +1153,51 @@ class RoostOptionsFlow(OptionsFlow):
         return self.async_show_form(step_id="opentherm", data_schema=self.add_suggested_values_to_schema(schema, values),
                                     errors=errors, description_placeholders={"found": "\n".join(lines) or "—"})
 
+    async def _async_box_limits(self, flat: dict) -> None:
+        """The lowest and highest flow set here, also on the box when it keeps its own (it guards the unit without
+        Roost too, and Roost steers within the box's limits): both then show the same (review 01-12-2026). Only a
+        value changed in the form (a form sent as shown must not put back what the box changed meanwhile); the
+        highest first when it goes up, so the box never holds a lowest above its highest; a box away is logged, the
+        options are saved anyway."""
+        shown = getattr(self, "_limits_shown", {})
+        pairs = [(CONF_OT_MIN_FLOW, CONF_OT_MIN_FLOW_NUM), (CONF_OT_MAX_FLOW, CONF_OT_MAX_FLOW_NUM)]
+        cur_hi = _float_state(self.hass, flat.get(CONF_OT_MAX_FLOW_NUM))
+        if flat.get(CONF_OT_MIN_FLOW) is not None and cur_hi is not None and float(flat[CONF_OT_MIN_FLOW]) >= cur_hi:
+            pairs.reverse()
+        for key, num in pairs:
+            eid, want = flat.get(num), flat.get(key)
+            st = self.hass.states.get(eid) if eid else None
+            if eid is None or st is None or want is None or st.state in ("unknown", "unavailable"):
+                continue
+            if shown.get(key) is not None and float(want) == float(shown[key]):
+                continue
+            try:
+                lo, hi = st.attributes.get("min"), st.attributes.get("max")
+                v = float(want)
+                v = max(float(lo), v) if lo is not None else v
+                v = min(float(hi), v) if hi is not None else v
+                if _float_state(self.hass, eid) != v:
+                    await self.hass.services.async_call(eid.split(".", 1)[0], "set_value", {"entity_id": eid, "value": v},
+                                                        blocking=True)
+            except Exception as err:  # noqa: BLE001 - the box away: the options are saved all the same
+                _LOGGER.warning("Roost could not set %s on the OpenTherm box: %s", eid, err)
+                return                   # not the other one alone: the box could hold a lowest above its highest
+
     async def async_step_house(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         schema = house_schema(True, self.opts.get(CONF_CONTROL) != "opentherm")
+        errors: dict[str, str] = {}
         if user_input is not None:
-            self._update(schema, user_input)
-            return await self._async_saved()
+            # steering over OpenTherm needs the room: it cannot be emptied here then (bug hunt 01-12-2026)
+            if self.opts.get(CONF_CONTROL) == "opentherm" and not _clean(user_input).get(CONF_ROOM):
+                errors["base"] = "ot_room"
+            else:
+                self._update(schema, user_input)
+                return await self._async_saved()
         values = {**self.opts, CONF_EMITTERS: curve.emitter_ticks(self.opts)}     # the single choice of before, as ticks
-        return self.async_show_form(step_id="house", data_schema=self.add_suggested_values_to_schema(schema, values))
+        if user_input is not None:
+            values.update(user_input)
+        return self.async_show_form(step_id="house", data_schema=self.add_suggested_values_to_schema(schema, values),
+                                    errors=errors)
 
     async def async_step_price(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """One screen: the kind of price and its block; the other blocks are left as they were."""
@@ -1182,6 +1249,10 @@ class RoostOptionsFlow(OptionsFlow):
             found.update({CONF_HAS_SOLAR: bool(dash.get(CONF_PV_POWER)), CONF_HAS_BATTERY: bool(dash.get(CONF_BATTERY_SOC) or dash.get(CONF_BATTERY_POWER))})
             solar, battery = bool(found[CONF_HAS_SOLAR]), bool(found[CONF_HAS_BATTERY])
         values = _suggest(self.hass, o, found)
+        # the grid's sign from the Energy dashboard while no solar was set up: the default (import positive) in the
+        # options otherwise always won over what the dashboard says (bug hunt 01-12-2026)
+        if not o.get(CONF_HAS_SOLAR) and found.get(CONF_GRID_SIGN) and o.get(CONF_GRID_SIGN) in (None, DEFAULTS[CONF_GRID_SIGN]):
+            values[CONF_GRID_SIGN] = found[CONF_GRID_SIGN]
         suggested = {SOLAR_SECTION: {k: values[k] for k in [CONF_HAS_SOLAR] + SOLAR_KEYS if k in values},
                      BATTERY_SECTION: {k: values[k] for k in [CONF_HAS_BATTERY] + BATTERY_KEYS if k in values},
                      SOLAR_ADV: {k: values[k] for k in (CONF_GRID_SIGN, CONF_GRID_PREFERENCE) if k in values}}

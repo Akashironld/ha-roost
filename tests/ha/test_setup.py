@@ -314,3 +314,16 @@ async def test_energy_tab_from_the_statistics(hass: HomeAssistant, weheat: str) 
     assert abs(sum(r["q_heat"] for r in rows) - 48 * 2.8) < 1e-6
     assert all(r["cop_heat"] == round(2.8 / 0.6, 2) for r in rows if r["e_heat"] >= 0.05)
     assert all(r["index"] is not None for r in rows if r["q_heat"] >= 1.0)     # against the learned model
+
+    # a price sensor in ct/kWh: its hourly means scaled to currency per kWh, as the plan does (bug hunt 01-12-2026)
+    pe = m.conf.get("import_price")
+    assert pe
+    if pe:
+        hass.states.async_set(pe, "25.0", {"unit_of_measurement": "ct/kWh"})
+        stats[pe] = [{"start": t.timestamp(), "mean": 25.0} for t in hours]
+        sent.clear()
+        with patch.object(energy_ws.statistics, "statistics_during_period", return_value=stats):
+            await energy_ws.ws_energy.__wrapped__(hass, conn, {"id": 2, "type": "roost/energy",
+                                                               "entity_id": _plan_entity(hass), "period": "day"})
+        full = [r for r in sent[0]["rows"] if r["e_heat"] >= 1.0 and r.get("priced")]
+        assert full and all(r["cost"] < r["priced"] * 0.5 for r in full), [(r["cost"], r["priced"]) for r in full]

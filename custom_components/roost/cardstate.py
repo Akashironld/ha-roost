@@ -110,7 +110,7 @@ class Card:
         if state is None:
             return None
         return pump_view(PumpReadings(
-            state=state, since=self.cs.pump_since, last_ran=next((r[1] for r in reversed(self.h.meters.runs) if r[1] is not None), None),
+            state=state, since=self.cs.pump_since, last_ran=next((abs(r[1]) for r in reversed(self.h.meters.runs) if r[1] is not None), None),
             requested=self.h.read.temp(self.cent("water_setpoint")),
             supply=self.h.read.temp(self.cent("water_out")), ret=self.h.read.temp(self.cent("water_in")),
             in_kw=self.h.read.kw(self.cent("power_in")), out_kw=self.h.read.kw(self.cent("power_out"))))

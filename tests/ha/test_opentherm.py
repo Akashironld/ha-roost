@@ -145,6 +145,31 @@ async def test_options_step_finds_the_master(hass: HomeAssistant, weheat: str) -
     assert entry.options["control"] == "opentherm" and entry.options["ot_flow_setpoint"] == FLOW
 
 
+
+async def test_flow_limits_shown_and_set_on_the_box(hass: HomeAssistant, weheat: str) -> None:
+    """review 01-12-2026: Roost and the box should show the same lowest and highest flow."""
+    from homeassistant.setup import async_setup_component
+    assert await async_setup_component(hass, "websocket_api", {})
+    master(hass)
+    lo, hi = "number.thrm_one_a1b2c3_min_flow", "number.thrm_one_a1b2c3_max_flow"
+    hass.states.async_set(lo, "22", {"min": 15, "max": 45, "unit_of_measurement": "°C"})
+    hass.states.async_set(hi, "38", {"min": 20, "max": 45, "unit_of_measurement": "°C"})
+    numbers = async_mock_service(hass, "number", "set_value")
+    entry = await setup_roost(hass, weheat, {**OT, "ot_min_flow_number": lo, "ot_max_flow_number": hi})
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "opentherm"})
+    sec = next(v for k, v in r["data_schema"].schema.items() if str(k) == "ot_limits")
+    shown = {str(k): (k.description or {}).get("suggested_value") for k in sec.schema.schema}
+    assert shown == {"ot_min_flow": 22.0, "ot_max_flow": 38.0}                      # the box's own
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {
+        "control": "opentherm", "ot_entities": {"ot_flow_setpoint": FLOW, "ot_control_state": STATE, "ot_control_mode": MODE,
+                                                "ot_min_flow_number": lo, "ot_max_flow_number": hi},
+        "ot_limits": {"ot_min_flow": 22, "ot_max_flow": 35}})
+    assert r["type"] is FlowResultType.MENU
+    sets = {c.data["entity_id"]: c.data["value"] for c in numbers if c.data["entity_id"] in (lo, hi)}
+    assert sets == {hi: 35.0}                                                       # only what changed, on the box
+
+
 async def test_back_to_the_thermostat_puts_the_master_on_its_curve(hass: HomeAssistant, weheat: str) -> None:
     entry, numbers, selects, climate = await _setup(hass, weheat)
     await entry.runtime_data.async_set_mode("active")
@@ -156,6 +181,36 @@ async def test_back_to_the_thermostat_puts_the_master_on_its_curve(hass: HomeAss
     assert not m.ot
     await m._async_tick(None)
     assert selects[-1].data == {"entity_id": MODE, "option": "Heating curve"} and not m.otc.steering
+
+
+
+async def test_back_to_the_thermostat_waits_for_the_master(hass: HomeAssistant, weheat: str) -> None:
+    """Bug hunt 01-12-2026: with the master's select away, going back to the thermostat marked Roost as not steering
+    without setting its curve, so the box stayed on Home Assistant once it came back."""
+    entry, numbers, selects, climate = await _setup(hass, weheat)
+    await entry.runtime_data.async_set_mode("active")
+    await hass.async_block_till_done()
+    hass.states.async_set(MODE, "unavailable")
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "control": "thermostat"})
+    await hass.async_block_till_done()
+    m = entry.runtime_data
+    await m._async_tick(None)
+    assert m.otc.steering                       # not yet: the master is away
+    master(hass, state="home_assistant", mode="Home Assistant")
+    await m._async_tick(None)
+    assert selects[-1].data == {"entity_id": MODE, "option": "Heating curve"} and not m.otc.steering
+
+
+async def test_a_stopped_roost_writes_nothing(hass: HomeAssistant, weheat: str) -> None:
+    """Bug hunt 01-12-2026: a tick still running when Roost stopped went on to write."""
+    entry, numbers, selects, climate = await _setup(hass, weheat)
+    m = entry.runtime_data
+    await m.async_set_mode("active")
+    await hass.async_block_till_done()
+    n = len(numbers)
+    await m.async_stop()
+    await m._async_tick(None, force_plan=True)
+    assert len(numbers) == n
 
 
 async def test_steering_from_the_card(hass: HomeAssistant, weheat: str) -> None:
@@ -194,6 +249,12 @@ async def test_opentherm_settings_from_the_card(hass: HomeAssistant, weheat: str
     await hass.async_block_till_done()
     m = entry.runtime_data
     assert m.otc.settings().min_run_s == 1200
+    # another gateway's run time in seconds is read as seconds, and never more than 3 hours (bug hunt 01-12-2026)
+    hass.states.async_set("number.thrm_one_a1b2c3_min_run_time", "1800", {"unit_of_measurement": "s"})
+    assert m.otc.settings().min_run_s == 1800
+    hass.states.async_set("number.thrm_one_a1b2c3_min_run_time", "1800", {"unit_of_measurement": "min"})
+    assert m.otc.settings().min_run_s == 3 * 3600
+    hass.states.async_set("number.thrm_one_a1b2c3_min_run_time", "20", {"min": 0, "max": 120})
     m.otc.obs = [[1, 2.0, 0.5, 30, 20, 5, 30, 30]]
     await hass.services.async_call("roost", "set_settings", {"ot_max_starts": 3, "ot_quiet": True, "ot_relearn": True}, blocking=True)
     await hass.async_block_till_done()

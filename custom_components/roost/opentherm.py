@@ -42,6 +42,8 @@ TRIM_MAX = 2.0
 TRIM_DEADBAND = 0.4      # kW: heat this close to the level planned is right
 GUARD = 0.5              # °C: on the lowest level, at most this below the flow the unit makes
 MIN_RUN_S = 1800
+MIN_OFF_S = 3600.0          # the master's minimum off time when it does not say (THRM ONE: 60 min)
+BRIDGE_GRACE_S = 900       # a stop this much short of the off time is still made: the restart comes at most this late
 K_RATE = 0.03            # share per tick the emitter's k moves towards what is measured
 K_LIMITS = (0.6, 1.6)
 URGENT_K = 0.3           # room this far below its hard minimum: start at once (also when the plan says off)
@@ -62,6 +64,7 @@ class OTSettings:
     max_flow: float = 40.0
     step: float = 0.5
     min_run_s: float = MIN_RUN_S     # the master's minimum run time (read from it when known)
+    min_off_s: float = MIN_OFF_S     # the master's minimum off time (read from it when known)
     k: float = DEFAULT_K
     n: float = DEFAULT_N
 
@@ -112,6 +115,9 @@ def level_for(flow: float, room: float, k: float, n: float) -> float:
     return 0.0 if flow <= room else k * (flow - room) ** n
 
 
+FLOW_HYST = 0.75       # steps the flow worked out must move from the one asked before it is asked anew (same level)
+
+
 def _round(v: float, step: float) -> float:
     return round(round(v / step) * step, 2)
 
@@ -147,9 +153,11 @@ def decide(now: float, planned: float | None, room: float | None, hard_min: floa
         elif on and mem.on_since is not None and now - mem.on_since < cs.min_run_s:
             mins = (cs.min_run_s - (now - mem.on_since)) / 60
             level, why = cs.q_min, Reason("min_run", {"min": round(mins)})
-        elif on and next_level is not None and next_level > 0:
-            # off only for the rest of this hour and on again the next: no stop. A stop costs an hour (the master's
-            # minimum off time, the unit's rest) and a start; 21-11-2026 10:58 a 2-minute "off" kept it off till 11:59
+        elif on and next_level is not None and next_level > 0 and 3600 - now % 3600 < cs.min_off_s - BRIDGE_GRACE_S:
+            # off only for the rest of this hour and on again the next, with less of the hour left than the master's
+            # minimum off time: no stop (21-11-2026 10:58 a 2-minute "off" kept it off till 11:59). A whole planned
+            # hour off is made (the planner counted its start and rest; 28-11-2026 17:00 it ran on while the card
+            # said off, review 01-12-2026)
             level, why = cs.q_min, Reason("ot_bridge")
         elif on and mem.level_hour == hour and room >= hard_min:
             level, why = cs.q_min, Reason("ot_wait_hour")
@@ -205,7 +213,14 @@ def decide(now: float, planned: float | None, room: float | None, hard_min: floa
                 # the start: do not stop it either, but only follow its flow up while it runs at its lowest output
                 flow = _follow_low(now, measured_flow - GUARD, level, measured_kw, measured_flow, settled, mem, cs,
                                    base=flow)
-        flow = _round(max(cs.min_flow, min(hi, flow)), cs.step)
+        raw = max(cs.min_flow, min(hi, flow))
+        # the same level: keep the flow asked until the new one is clearly another step. k_factor moves a little each
+        # tick, and a value near the middle of two steps flipped the request back and forth (03-12-2026: 29.5/30.0
+        # six times in 12 minutes, 50-60 writes a day); a trim moves a whole step and still goes through
+        if level == mem.level and mem.flow > 0 and cs.min_flow <= mem.flow <= hi and abs(raw - mem.flow) < FLOW_HYST * cs.step:
+            flow = mem.flow
+        else:
+            flow = _round(raw, cs.step)
     else:
         flow = 0.0
     changed = flow != mem.flow

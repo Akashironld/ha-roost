@@ -494,10 +494,12 @@
         "data": {
           "control": "Pilotage",
           "ot_max_starts": "Au plus autant de démarrages par 24 heures",
+          "ot_start_eur": "Coût d'un démarrage",
           "ot_device": "Boîtier OpenTherm"
         },
         "data_description": {
-          "ot_max_starts": "0 = pas de limite (un démarrage ne coûte alors que son électricité en plus).",
+          "ot_max_starts": "0 = pas de limite (un démarrage compte encore son électricité et le coût d'un démarrage).",
+          "ot_start_eur": "Ce que vaut un démarrage évité, en plus de son électricité : l'usure, et l'heure de repos de la pompe après un arrêt. Roost n'arrête et ne redémarre alors que si cela rapporte plus que ceci.",
           "ot_device": "Choisissez le boîtier comme appareil : Roost trouve ses entités lui-même."
         },
         "sections": {
@@ -541,7 +543,7 @@
           },
           "ot_limits": {
             "name": "Départ le plus bas et le plus haut",
-            "description": "Replié quand le boîtier garde ses propres limites.",
+            "description": "Replié quand le boîtier garde ses propres limites. Les valeurs du boîtier s’affichent ici ; ce que vous enregistrez ici est aussi réglé sur le boîtier, pour que Roost et le boîtier affichent toujours la même chose.",
             "data": {
               "ot_min_flow": "Départ le plus bas",
               "ot_max_flow": "Départ le plus haut"

@@ -84,5 +84,17 @@ def test_prune_keeps_two_days():
     assert replan.prune(log, BASE) == [{"ts": BASE - 86400}]
 
 
+def test_a_setting_an_update_adds_is_no_change_of_the_users():
+    """28-11-2026: a new setting with its default (ot_start_eur) marked five of seven days 'settings changed'."""
+    chl = load("core.hourlog")
+    ctx = {"settings": {"comfort": 20.0, "ot_q_min": 2.4}, "room_settings": [], "comfort_schedule": None}
+    assert not chl.policy_changed(ctx, {"comfort": 20.0, "ot_q_min": 2.3, "ot_start_eur": 0.05}, [], None)
+    assert chl.policy_changed(ctx, {"comfort": 20.5, "ot_q_min": 2.4}, [], None)
+    # a new setting the user changes the same day still counts (its default stands in for the day's start)
+    assert chl.policy_changed(ctx, {"comfort": 20.0, "ot_start_eur": 0.20}, [], None)
+    # a setting no longer known at all does not
+    assert not chl.policy_changed({**ctx, "settings": {**ctx["settings"], "gone": 1}}, {"comfort": 20.0}, [], None)
+
+
 if __name__ == "__main__":
     run_all(dict(globals()))

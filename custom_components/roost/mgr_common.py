@@ -144,6 +144,8 @@ def _iso_ts(v) -> float:
     except (TypeError, ValueError):
         return 0.0
 DHW_STATES = ("dhw", "legionella_prevention")
+# a heating run goes on through these (meters.track_runs): hot water, a defrost, no reading
+RUN_PAUSE_STATES = (*DHW_STATES, "defrosting", "unavailable", "unknown", None)
 DHW_WEEKS = 8                 # hot water profile from the last weeks
 EVENTS_KEPT = 300             # what Roost did, for a bug report
 SP_HIST_DAYS = 120            # own record of the thermostat's setpoint per hour

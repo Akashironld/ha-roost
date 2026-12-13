@@ -494,10 +494,12 @@
         "data": {
           "control": "Steuerung",
           "ot_max_starts": "Höchstens so viele Starts pro 24 Stunden",
+          "ot_start_eur": "Kosten eines Starts",
           "ot_device": "OpenTherm-Box"
         },
         "data_description": {
-          "ot_max_starts": "0 = keine Grenze (ein Start kostet dann nur seinen Mehrstrom).",
+          "ot_max_starts": "0 = keine Grenze (ein Start zählt dann noch seinen Strom und die Kosten eines Starts).",
+          "ot_start_eur": "Was es wert ist, einen Start zu vermeiden, zusätzlich zum Strom: Verschleiß und die Stunde, die die Wärmepumpe nach einem Stopp ruht. Roost stoppt und startet dann nur neu, wenn das mehr bringt als dies.",
           "ot_device": "Die Box als Gerät wählen: Roost findet ihre Entitäten selbst."
         },
         "sections": {
@@ -541,7 +543,7 @@
           },
           "ot_limits": {
             "name": "Niedrigste und höchste Vorlauftemperatur",
-            "description": "Eingeklappt, wenn die Box ihre Grenzen selbst hält.",
+            "description": "Eingeklappt, wenn die Box ihre eigenen Grenzen hat. Hier stehen die Werte der Box; was du hier speicherst, setzt Roost auch auf der Box, sodass beide immer dasselbe zeigen.",
             "data": {
               "ot_min_flow": "Niedrigster Vorlauf",
               "ot_max_flow": "Höchster Vorlauf"
