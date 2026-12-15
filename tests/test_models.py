@@ -180,6 +180,26 @@ def test_starting_values_by_heat_emitter():
     bag = model.starting_values("radiators", {"H": 0.2, "C": 20.0})
     assert bag["H"] == 0.2 and bag["C"] == 14.0                       # storage per m² scaled for radiators
     assert model.starting_values("unknown", None)["lag"] == 1.0
+    assert model.starting_values("floor", {"H": 0.633, "C": 27.4})["H"] == 0.633   # 211 m² from 1890: within the bounds
+    assert model.starting_values("floor", {"H": 2.0})["H"] == model.BOUNDS["H"][1]       # beyond them: moved inside
+
+
+def test_learning_with_a_starting_value_outside_the_bounds():
+    """A tester's 211 m² house from 1890: the building register gave H 0.633 > 0.6, every candidate was refused and
+    the house stayed 'unknown' (no test data) night after night."""
+    start = model.HouseModel(**model.starting_values("floor", {"H": 0.633, "C": 27.4}), source="building register")
+    res = model.learn(simulate_house(TRUE), start, prior={"H": 0.633, "C": 27.4})
+    assert res.adopted, res.reason
+    assert res.model.source == "learned" and res.model.error_t is not None
+    assert abs(res.model.H - TRUE["H"]) / TRUE["H"] < 0.3, res.model
+
+
+def test_learning_a_leaky_old_house():
+    """A large old house losing more than 0.6 kW/K (the bound before 0.9.2): learned near its own H, not held there."""
+    leaky = {**TRUE, "H": 0.75, "C": 30.0}
+    res = model.learn(simulate_house(leaky, winter=False), model.HouseModel(), prior={"H": 0.633, "C": 27.4})
+    assert res.adopted, res.reason
+    assert abs(res.model.H - leaky["H"]) / leaky["H"] < 0.2, res.model
 
 
 

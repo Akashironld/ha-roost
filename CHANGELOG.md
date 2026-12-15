@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.9.2 — the house model for a large old house
+
+**For everyone using the building register, most of all in a large house built before about 1946** — the house model could stay *unknown* for good.
+
+### Fixes
+- **The house model for a large old house**: the building register's starting heat loss (from floor area and age) could lie above the highest value the house model allowed (0.6 kW/K, reached by a house from before 1946 of more than about 200 m²). Every learned model was then refused (*no test data*) and the house model stayed *unknown*, however much history was imported. The highest heat loss is now 1.2 kW/K, the most the building register can give, and a starting value beyond the limits is moved inside them
+- **A leaky house is learned at its own heat loss**: a house losing more than 0.6 kW/K was held at that value, so Roost expected too little loss and preheated too little
+
+### After updating
+Update in HACS (or install the new `roost.zip`) and restart Home Assistant. To see the house model at once instead of after the next night's learning, press *Learn now* on the Roost device (under *Configuration*).
+
 ## v0.9.1 — fewer needless starts, a fairer saving, OpenTherm fixes
 
 **For everyone on 0.9.0, most of all with an OpenTherm box** — a start now has a cost of its own, a lower speed's COP is learned per heat pump (also in frost), the saving compares against the day as it really was, and a dozen fixes from two weeks of steering a Weheat P80 over OpenTherm.

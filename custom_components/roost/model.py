@@ -34,7 +34,7 @@ from .util import fill
 
 WIND_REF = 3.5
 PARAMS = ("C", "H", "g", "lag", "internal", "Hw")
-BOUNDS = {"C": (4.0, 80.0), "H": (0.04, 0.6), "g": (0.0, 15.0), "lag": (0.0, 6.0), "internal": (-0.6, 1.2), "Hw": (-0.02, 0.06)}
+BOUNDS = {"C": (4.0, 80.0), "H": (0.04, 1.2), "g": (0.0, 15.0), "lag": (0.0, 6.0), "internal": (-0.6, 1.2), "Hw": (-0.02, 0.06)}
 # a well-insulated house with floor heating; wide spread: data takes over quickly
 PRIOR = {"C": 20.0, "H": 0.14, "g": 4.0, "lag": 1.0, "internal": 0.0, "Hw": 0.006}
 SPREAD = {"C": 10.0, "H": 0.08, "g": 3.0, "lag": 0.8, "internal": 0.25, "Hw": 0.006}
@@ -59,7 +59,7 @@ def starting_values(emitter: str, building_prior: dict | None) -> dict:
         p["H"] = building_prior.get("H", p["H"])
         if "C" in building_prior:
             p["C"] = round(building_prior["C"] * EMITTER_STORAGE.get(emitter, 1.0), 1)
-    return p
+    return inside(p)
 
 
 @dataclass
@@ -128,6 +128,12 @@ class HourRow:
 
 def within(p: dict) -> bool:
     return all(BOUNDS[k][0] <= p[k] <= BOUNDS[k][1] for k in PARAMS)
+
+
+def inside(p: dict) -> dict:
+    """Starting values moved into BOUNDS: outside them every fit costs the same (1e12), nothing gets learned and the
+    house stays on its start (the building register gives H above the bound for a large old house)."""
+    return {**p, **{k: min(max(p[k], BOUNDS[k][0]), BOUNDS[k][1]) for k in PARAMS if k in p}}
 
 
 def replay(p: dict, idx: dict[int, HourRow], days: list[int], extra: Callable[[int], float] | None = None,
@@ -371,7 +377,7 @@ def learn(rows: list[HourRow], previous: HouseModel, eff: Callable[[int, float, 
     """eff(ts, facade, vertical): the sun on that facade in that hour (sun.effective), None: global radiation only.
     local_hour(ts): for the internal gains per hour of the day. prior: starting values that replace the generic house
     (building.prior). facades: the directions with an outside wall (building.facades; None: all)."""
-    base = {**PRIOR, **(prior or {})}
+    base = inside({**PRIOR, **(prior or {})})
     rows = [r for r in rows if 5.0 < r.T < 35.0 and -40.0 < r.T_out < 45.0 and r.Q >= 0]
     days = select_days(rows)
     if len(days) < 7 + TEST_DAYS:
