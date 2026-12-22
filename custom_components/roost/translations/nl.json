@@ -183,7 +183,8 @@
               "lowest_setpoint": "Roost zet de thermostaat nooit lager. Lager laat een trage warmtepomp sneller stoppen, maar als Home Assistant uitvalt blijft de thermostaat staan waar Roost hem liet. Alleen bij sturing via de thermostaat.",
               "max_above_room": "Zo blijft een OpenTherm-thermostaat om lauw water vragen (hoge COP). Alleen bij sturing via de thermostaat.",
               "baseline_night": "De besparing wordt getoond tegenover een vaste thermostaat op de comforttemperatuur, het gebruikelijke advies bij warmtepompen.",
-              "weather_source": "Open-Meteo heeft geen account nodig en geeft straling en wind (het huismodel gebruikt beide)."
+              "weather_source": "Open-Meteo heeft geen account nodig en geeft straling en wind (het huismodel gebruikt beide).",
+              "min_interval": "Alleen bij sturing via de thermostaat."
             }
           },
           "weekly_schedule": {
@@ -393,7 +394,8 @@
               "lowest_setpoint": "Roost zet de thermostaat nooit lager. Lager laat een trage warmtepomp sneller stoppen, maar als Home Assistant uitvalt blijft de thermostaat staan waar Roost hem liet. Alleen bij sturing via de thermostaat.",
               "max_above_room": "Zo blijft een OpenTherm-thermostaat om lauw water vragen (hoge COP). Alleen bij sturing via de thermostaat.",
               "baseline_night": "De besparing wordt getoond tegenover een vaste thermostaat op de comforttemperatuur, het gebruikelijke advies bij warmtepompen.",
-              "weather_source": "Open-Meteo heeft geen account nodig en geeft straling en wind (het huismodel gebruikt beide)."
+              "weather_source": "Open-Meteo heeft geen account nodig en geeft straling en wind (het huismodel gebruikt beide).",
+              "min_interval": "Alleen bij sturing via de thermostaat."
             }
           },
           "weekly_schedule": {
@@ -495,12 +497,16 @@
           "control": "Sturing",
           "ot_max_starts": "Hooguit zoveel starts per 24 uur",
           "ot_start_eur": "Kosten van een start",
-          "ot_device": "OpenTherm-kastje"
+          "ot_max_dt": "Aanvoer hooguit zoveel boven de retour",
+          "ot_device": "OpenTherm-kastje",
+          "ot_warn_not_following": "Melding als de warmtepomp het kastje niet volgt"
         },
         "data_description": {
           "ot_max_starts": "0 = geen grens (een start telt dan nog zijn stroom en de kosten van een start).",
           "ot_start_eur": "Wat het waard is om een start te vermijden, bovenop de stroom: slijtage, en het uur dat de warmtepomp na een stop rust. Roost stopt en start dan alleen opnieuw als dat meer oplevert dan dit.",
-          "ot_device": "Kies het kastje als apparaat: Roost vindt de entiteiten erop zelf."
+          "ot_max_dt": "De aanvoer volgt de vloer: Roost vraagt hooguit zoveel K boven het retourwater. Zet je de temperatuur hoger, dan warmt de vloer stap voor stap op in plaats van meteen de hoogste aanvoer (betere COP, rustiger voor de warmtepomp). De grens wijkt als het huis meer warmte nodig heeft (vorst) of de kamer onder het minimum zakt. 0 = geen grens. Alleen bij OpenTherm; een thermostaat stuurt de kamer, niet de aanvoer.",
+          "ot_device": "Kies het kastje als apparaat: Roost vindt de entiteiten erop zelf.",
+          "ot_warn_not_following": "Een reparatiemelding als de warmtepomp een uur stookt terwijl het kastje niets vraagt (hij draait dan op zijn eigen stooklijn uit de app, niet op OpenTherm)."
         },
         "sections": {
           "advanced": {
@@ -532,8 +538,11 @@
               "ot_max_flow_number": "Hoogste aanvoer op het kastje (number, optioneel)",
               "ot_follow_curve": "Stooklijn bij terugval volgt Roost (switch, optioneel)",
               "ot_flow_temperature": "Aanvoertemperatuur op het kastje (sensor, optioneel)",
+              "ot_return_temperature": "Retourtemperatuur op het kastje (sensor, optioneel)",
               "ot_heating_active": "Verwarming actief op het kastje (binary sensor, optioneel)",
-              "ot_hot_water_active": "Warm water actief op het kastje (binary sensor, optioneel)"
+              "ot_hot_water_active": "Warm water actief op het kastje (binary sensor, optioneel)",
+              "ot_max_dt_number": "Max ΔT op het kastje",
+              "ot_heat_demand": "Warmtevraag van het kastje"
             },
             "data_description": {
               "ot_min_run_time": "Roost leest hem en plant ermee; zonder rekent Roost met 30 minuten.",
@@ -671,6 +680,12 @@
       },
       "import_history": {
         "name": "Historie importeren uit Weheat"
+      },
+      "warm_up": {
+        "name": "2 uur warmer"
+      },
+      "warm_up_end": {
+        "name": "Warmer stoppen"
       }
     }
   },
@@ -805,6 +820,10 @@
       "title": "{name}: de thermostaat wordt ook door een schema verzet",
       "description": "Wijzigingen die Roost niet deed, komen elke dag op hetzelfde tijdstip terug: {times}. Dat is een schema in de thermostaat zelf, of een andere automatisering. Het werkt Roost tegen: na elke wijziging pauzeert Roost. Zet dat schema uit (Roost plant de hele dag) of haal de automatisering weg. Deze wijzigingen tellen niet mee voor comfortvoorstellen."
     },
+    "thermostat_no_effect": {
+      "title": "{name}: de thermostaat verzetten doet niets",
+      "description": "Roost heeft {thermostat} twee keer verzet, maar het setpoint dat de warmtepomp van de thermostaat krijgt, bleef gelijk. Waarschijnlijk laat deze entiteit de thermostaat alleen zien (bijvoorbeeld een template) en kan hij hem niet instellen. Kies bij Configureren → Huis en thermostaat een klimaat-entiteit die de thermostaat echt instelt. Tot die tijd blijft Roost plannen, maar kan hij niet sturen."
+    },
     "no_lever": {
       "title": "{name}: het setpoint stuurt de warmtepomp nauwelijks",
       "description": "Roost heeft geleerd dat de thermostaat verzetten de warmtepomp maar {k} kW per °C laat veranderen. Waarschijnlijk draait de warmtepomp op zijn eigen stooklijn, of geeft de thermostaat het setpoint niet door. Roost blijft plannen, maar kan zo geen warmte naar goedkopere uren schuiven. Controleer of de warmtepomp de thermostaat volgt (Weheat-app)."
@@ -918,6 +937,10 @@
     "opentherm_fallback": {
       "title": "OpenTherm-kastje niet gestuurd door Roost",
       "description": "{name} stuurt de warmtepomp via OpenTherm, maar het OpenTherm-kastje staat op terugval: het stookt op de stooklijn bij terugval, of op het plan dat Roost erop zette (het kastje meldt {state}). Controleer of Home Assistant het kastje bereikt en of de regelstand op Home Assistant staat. De melding verdwijnt zodra Roost weer stuurt."
+    },
+    "opentherm_not_followed": {
+      "title": "{name}: de warmtepomp volgt het OpenTherm-kastje niet",
+      "description": "De warmtepomp stookt al ruim een uur terwijl het kastje geen warmte vraagt. Waarschijnlijk staat hij op zijn eigen stooklijn (ingesteld in de app van de warmtepomp) in plaats van OpenTherm, en stuurt Roost hem dus niet. Zet hem in de app terug op OpenTherm. Deze melding kun je uitzetten bij de OpenTherm-instellingen van Roost."
     }
   },
   "services": {
@@ -955,6 +978,24 @@
       "description": "Afwezig beëindigen: de comforturen tellen weer.",
       "fields": {}
     },
+    "warm_up": {
+      "name": "Even warmer",
+      "description": "Even warmer (\"ik heb het koud\"): Roost stookt zoals voor comfort naar deze temperatuur, zoveel uur lang, ook buiten de comforturen (en afwezig stopt). Bij OpenTherm volgt de aanvoer nog steeds de vloer.",
+      "fields": {
+        "temperature": {
+          "name": "Temperatuur",
+          "description": "Standaard: comfort + 1 °C."
+        },
+        "hours": {
+          "name": "Uren"
+        }
+      }
+    },
+    "warm_up_end": {
+      "name": "Warmer stoppen",
+      "description": "Terug naar het comfort zoals ingesteld.",
+      "fields": {}
+    },
     "set_settings": {
       "name": "Temperaturen en comforturen instellen",
       "description": "Roosts eigen instellingen (niet de thermostaat), zoals bij Configureren → Comfort; de gewijzigde wint, de andere volgen.",
@@ -973,6 +1014,10 @@
         },
         "lowest_setpoint": {
           "name": "Laagste setpoint"
+        },
+        "max_above_room": {
+          "name": "Setpoint hooguit boven de kamer",
+          "description": "Alleen bij thermostaatsturing: het setpoint hooguit zoveel boven de kamer."
         },
         "day_from": {
           "name": "Comforturen vanaf"
@@ -1007,6 +1052,10 @@
           "name": "Starts per 24 u",
           "description": "OpenTherm: hooguit zoveel starts (0 = geen grens)."
         },
+        "ot_max_dt": {
+          "name": "Grootste ΔT aanvoer–retour",
+          "description": "OpenTherm: de aanvoer hooguit zoveel K boven de retour (0 = geen grens)."
+        },
         "ot_quiet_from": {
           "name": "Stil vanaf",
           "description": "OpenTherm: begin van de stille uren (uur)."
@@ -1026,6 +1075,10 @@
         "ot_quiet": {
           "name": "Stille uren",
           "description": "Stille uren (OpenTherm): aan of uit."
+        },
+        "ot_warn_not_following": {
+          "name": "Melding bij niet volgen",
+          "description": "Een melding als de warmtepomp stookt zonder vraag van het kastje (niet op OpenTherm)."
         }
       }
     },

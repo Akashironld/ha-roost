@@ -32,7 +32,7 @@ def one(job):
 
 
 def main() -> int:
-    with ProcessPoolExecutor(max_workers=len(SET), mp_context=mp.get_context("fork")) as ex:
+    with ProcessPoolExecutor(max_workers=min(len(SET), os.cpu_count() or 2), mp_context=mp.get_context("fork")) as ex:
         now = dict(ex.map(one, SET))
     if "--update" in sys.argv:
         json.dump(now, open(BASELINE, "w"), indent=1, sort_keys=True)

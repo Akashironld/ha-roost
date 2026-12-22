@@ -106,6 +106,20 @@ async def test_choosing_other_pump_entities(hass, entry):
         await hass.services.async_call("roost", "set_settings", {"pump_entities": {"water_out": "sensor.nope"}}, blocking=True)
 
 
+async def test_setpoint_above_the_room_from_the_card(hass, entry):
+    # 21-12-2026: a tester's booster; the card sets it (thermostat steering), without a reload, the planner uses it
+    m = entry.runtime_data
+    await hass.services.async_call("roost", "set_settings", {"max_above_room": 0.5}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["max_above_room"] == 0.5 and m.settings().max_above_room == 0.5
+    assert entry.runtime_data is m                                      # no reload
+    await hass.services.async_call("roost", "set_settings", {"max_above_room": 1.5, "comfort": 21.0}, blocking=True)
+    await hass.async_block_till_done()
+    assert m.settings().max_above_room == 1.5 and m.settings().comfort == 21.0
+    await hass.services.async_call("roost", "set_settings", {"max_above_room": 0.7}, blocking=True)
+    assert entry.options["max_above_room"] == 0.5                       # half degrees, as the card steps
+
+
 async def test_header_states(hass, entry):
     m = entry.runtime_data
     a = await refresh(hass, m)

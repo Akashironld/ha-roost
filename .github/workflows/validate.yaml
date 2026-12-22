@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: node --check custom_components/roost/frontend/roost-card.js
-      - run: node --test tests/frontend_savings.test.mjs tests/frontend_card.test.mjs
+      - run: node --test tests/frontend_savings.test.mjs tests/frontend_card.test.mjs tests/frontend_new_card.test.mjs
   hassfest:
     runs-on: ubuntu-latest
     steps:

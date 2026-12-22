@@ -65,12 +65,13 @@ class HourAcc:
     obs: float = 0.0            # seconds of this hour Roost saw (a restart: fewer)
     sp: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)     # setpoint × s, s, reading × s, s
     src: tuple[float, float, float] = (0.0, 0.0, 0.0)               # kWh of the heat pump from solar, battery, grid
+    aux: tuple[float, float, float] = (0.0, 0.0, 0.0)               # the electric element: seconds on, kWh, cost
     lv: tuple[float, float] = (0.0, 0.0)        # OpenTherm: the level in force × s, s (kW; apart from the thermostat's sp)
 
     def stored(self, last_elec: float | None, last_indoor: float | None, at: float) -> dict:
         """The hour in progress, saved with the rest: a restart within the hour goes on counting from here (R18)."""
         return {"hour": self.hour, "dhw": self.dhw, "heat": self.heat, "elec": self.elec, "cost": self.cost, "obs": self.obs,
-                "sp": list(self.sp), "src": list(self.src), "lv": list(self.lv), "last_elec": last_elec, "last_indoor": last_indoor, "at": at}
+                "sp": list(self.sp), "src": list(self.src), "aux": list(self.aux), "lv": list(self.lv), "last_elec": last_elec, "last_indoor": last_indoor, "at": at}
 
 
 # ------------------------------------------------------------ the hour in progress
@@ -110,6 +111,13 @@ def add_elec(acc: HourAcc, elec: float, cost: float | None) -> HourAcc:
     return replace(acc, elec=acc.elec + elec, cost=acc.cost + cost if cost is not None else acc.cost)
 
 
+def add_heater(acc: HourAcc, seconds: float, kwh: float, cost: float) -> HourAcc:
+    """The electric element in the indoor unit (core/meters.track_heater): apart from the unit's heating electricity."""
+    if not seconds and not kwh:
+        return acc
+    return replace(acc, aux=(acc.aux[0] + seconds, acc.aux[1] + kwh, acc.aux[2] + cost))
+
+
 def close_hour(logs: Logs, acc: HourAcc, hour: int, room: float | None, partial: bool = False) -> Logs:
     """The hour's measurements into its log entry: heating electricity, its cost, heat, hot water, the mean setpoint,
     and how many seconds of it Roost saw (a restart in the hour: `obs` short, so the day is not taken as complete)."""
@@ -131,6 +139,8 @@ def close_hour(logs: Logs, acc: HourAcc, hour: int, room: float | None, partial:
             e["sp_mean"] = round(acc.lv[0] / acc.lv[1], 3)
         if partial:
             e["partial"] = True
+        if acc.aux[0] > 0 or acc.aux[1] > 0:
+            e["aux_s"], e["e_aux"], e["aux_cost"] = round(acc.aux[0]), round(acc.aux[1], 3), round(acc.aux[2], 4)
         if sum(acc.src) > 0:
             e["e_sun"], e["e_bat"], e["e_grid"] = (round(x, 3) for x in acc.src)
         log[i] = e
@@ -157,9 +167,11 @@ def restore_acc(d: dict | None, t: float) -> Restored | None:
     sp = list(d.get("sp") or [0.0, 0.0, 0.0, 0.0])
     src = list(d.get("src") or [0.0, 0.0, 0.0])
     lv = list(d.get("lv") or [0.0, 0.0])
+    aux = list(d.get("aux") or [0.0, 0.0, 0.0])
     acc = HourAcc(hour=int(d["hour"]), dhw=float(d.get("dhw") or 0.0), heat=float(d.get("heat") or 0.0),
                   elec=float(d.get("elec") or 0.0), cost=float(d.get("cost") or 0.0), obs=float(d.get("obs") or 0.0),
-                  sp=(sp[0], sp[1], sp[2], sp[3]), src=(src[0], src[1], src[2]), lv=(lv[0], lv[1]))
+                  sp=(sp[0], sp[1], sp[2], sp[3]), src=(src[0], src[1], src[2]), lv=(lv[0], lv[1]),
+                  aux=(aux[0], aux[1], aux[2]))
     if acc.hour == int(t // 3600 * 3600):
         return Restored(acc, (d.get("last_elec"), d.get("last_indoor")))
     return Restored(acc, None, acc.hour)
@@ -254,6 +266,7 @@ def hour_entry(v: HourView, plan: PlanView) -> dict:
             "wind": v.wx[2] if v.wx[2] is not None else 3.5, "p_grid": h.p_grid, "p_own": h.p_own, "own": h.own_kw,
             "p_imp": None if h.p_imp is None else round(h.p_imp, 4),
             "day": h.day, "comfort_mask": h.comfort_mask,
+            **({"warm": h.warm} if h.warm is not None else {}),
             # for looking back: the plan, its reason, what was predicted for this hour, the mode
             "sp_plan": plan.plan.first.sp if plan.plan and plan.plan.first else None,
             "reason": plan.reason_code, "args": dict(plan.reason_args),
@@ -331,6 +344,13 @@ def day_closed(logs: Logs, day: str, entries: list[dict], res: tuple | None, qua
     """The day replayed (res: planner.replay_day, None when it could not be): its saving (accepted when its quality
     is valid) and its numbers."""
     detail, days = logs.saving_detail, logs.saving_days
+    # the element that came on after Roost raised the setpoint: a cost of Roost's, unknown to the model
+    extra = lookback.heater_after_raise(entries) if not by_hand else 0.0
+    if res is not None and extra > 0:
+        bd = res[2]
+        res = (res[0] + extra, res[1], {**bd, "heater_cost": round(extra, 3), "cost": round(bd.get("cost", 0.0) + extra, 3),
+                                        "saving": round(bd["saving"] - extra, 3),
+                                        "parts": {**bd["parts"], "heater": -round(extra, 3)}})
     if res is not None and quality is not None:
         detail = {**detail, day: savings.publish(res[2], quality)}
         if quality["valid"]:

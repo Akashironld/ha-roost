@@ -65,11 +65,14 @@ from .const import (
     CONF_NOTIFY,
     CONF_OT_CH_ACTIVE,
     CONF_OT_COMM,
+    CONF_OT_DEMAND,
     CONF_OT_DHW_ACTIVE,
     CONF_OT_FLOW,
     CONF_OT_FLOW_TEMP,
     CONF_OT_FOLLOW,
     CONF_OT_MAX,
+    CONF_OT_MAX_DT,
+    CONF_OT_MAX_DT_NUM,
     CONF_OT_MAX_FLOW,
     CONF_OT_MAX_FLOW_NUM,
     CONF_OT_MAX_STARTS,
@@ -85,10 +88,12 @@ from .const import (
     CONF_OT_QUIET_FROM,
     CONF_OT_QUIET_MAX,
     CONF_OT_QUIET_TO,
+    CONF_OT_RETURN_TEMP,
     CONF_OT_START_EUR,
     CONF_OT_START_KWH,
     CONF_OT_STATE,
     CONF_OT_STATE_OK,
+    CONF_OT_WARN_UNFOLLOWED,
     CONF_PAUSE_HOURS,
     CONF_PRICE_MODE,
     CONF_PV_FORECAST,
@@ -317,7 +322,7 @@ DAYS_KIND = "comfort_days"
 DAYS_KINDS = ["same", "week_weekend", "per_day"]
 TIMES = {"same": ("comfort_from", "comfort_to"), "week_weekend": ("weekdays_from", "weekdays_to", "weekend_from", "weekend_to")}
 HOURS_SECTIONS = {"same": "hours_same", "week_weekend": "hours_week_weekend", "per_day": schedule.SECTION}
-THERMOSTAT_ONLY = (CONF_SP_MIN, CONF_MAX_ABOVE, CONF_MIN_INTERVAL)      # nothing to do with steering over OpenTherm
+THERMOSTAT_ONLY = (CONF_SP_MIN, CONF_MAX_ABOVE, CONF_MIN_INTERVAL)      # count only with a thermostat (shown always)
 
 
 def _clock(minutes: int) -> str:
@@ -336,10 +341,11 @@ def comfort_schema(kind: str = "same", opentherm: bool = False) -> vol.Schema:
     counts."""
     d = DEFAULTS
     adv: dict = {}
-    if not opentherm:          # the thermostat's own limits: not used when Roost steers the flow
-        adv[vol.Required(CONF_SP_MIN, default=d[CONF_SP_MIN])] = _num(14, 25, 0.5, "°C")
-        adv[vol.Required(CONF_MAX_ABOVE, default=d[CONF_MAX_ABOVE])] = _num(0.5, 3, 0.5, "°C")
-        adv[vol.Required(CONF_MIN_INTERVAL, default=d[CONF_MIN_INTERVAL])] = _num(15, 240, 15, "min")
+    # the thermostat's own limits: also shown when Roost steers the flow (its text says they count only with a thermostat),
+    # so they can be seen and set before switching (21-12-2026)
+    adv[vol.Required(CONF_SP_MIN, default=d[CONF_SP_MIN])] = _num(14, 25, 0.5, "°C")
+    adv[vol.Required(CONF_MAX_ABOVE, default=d[CONF_MAX_ABOVE])] = _num(0.5, 3, 0.5, "°C")
+    adv[vol.Required(CONF_MIN_INTERVAL, default=d[CONF_MIN_INTERVAL])] = _num(15, 240, 15, "min")
     advanced = vol.Schema({
         vol.Required(CONF_DAY_MIN, default=d[CONF_DAY_MIN]): DEG,      # the hard floor: follows comfort down (_flat)
         **adv,
@@ -501,7 +507,8 @@ def _suggest(hass: HomeAssistant, values: dict, found: dict) -> dict:
 OT_KEYS = [CONF_CONTROL, CONF_OT_FLOW, CONF_OT_STATE, CONF_OT_MODE, CONF_OT_MAX, CONF_OT_COMM, CONF_OT_STATE_OK, CONF_OT_MODE_HA,
            CONF_OT_MODE_CURVE, CONF_OT_Q_MIN, CONF_OT_MIN_FLOW, CONF_OT_MAX_FLOW, CONF_OT_START_KWH, CONF_OT_MIN_RUN, CONF_OT_MIN_OFF,
            CONF_OT_FOLLOW, CONF_OT_FLOW_TEMP, CONF_OT_CH_ACTIVE, CONF_OT_DHW_ACTIVE, CONF_OT_MAX_STARTS, CONF_OT_START_EUR, CONF_OT_QUIET,
-           CONF_OT_QUIET_FROM, CONF_OT_QUIET_TO, CONF_OT_QUIET_MAX, CONF_OT_MIN_FLOW_NUM, CONF_OT_MAX_FLOW_NUM]
+           CONF_OT_QUIET_FROM, CONF_OT_QUIET_TO, CONF_OT_QUIET_MAX, CONF_OT_MIN_FLOW_NUM, CONF_OT_MAX_FLOW_NUM, CONF_OT_MAX_DT,
+           CONF_OT_RETURN_TEMP, CONF_OT_MAX_DT_NUM, CONF_OT_DEMAND, CONF_OT_WARN_UNFOLLOWED]
 
 
 OT_DEVICE = "ot_device"
@@ -510,7 +517,7 @@ OT_LIMITS = "ot_limits"           # section: lowest and highest flow (folded awa
 OT_QUIET_SECTION = "ot_quiet_hours"
 OT_ENTITY_KEYS = [CONF_OT_FLOW, CONF_OT_STATE, CONF_OT_MODE, CONF_OT_MAX, CONF_OT_COMM, CONF_OT_MIN_RUN, CONF_OT_MIN_OFF,
                   CONF_OT_MIN_FLOW_NUM, CONF_OT_MAX_FLOW_NUM, CONF_OT_FOLLOW, CONF_OT_FLOW_TEMP, CONF_OT_CH_ACTIVE,
-                  CONF_OT_DHW_ACTIVE]
+                  CONF_OT_DHW_ACTIVE, CONF_OT_RETURN_TEMP, CONF_OT_MAX_DT_NUM, CONF_OT_DEMAND]
 
 
 def opentherm_schema(manual_open: bool = False, limits_open: bool = True) -> vol.Schema:
@@ -530,8 +537,11 @@ def opentherm_schema(manual_open: bool = False, limits_open: bool = True) -> vol
         vol.Optional(CONF_OT_MAX_FLOW_NUM): _ent(["number", "input_number"]),
         vol.Optional(CONF_OT_FOLLOW): _ent(["switch", "input_boolean"]),
         vol.Optional(CONF_OT_FLOW_TEMP): _ent("sensor", "temperature"),
+        vol.Optional(CONF_OT_RETURN_TEMP): _ent("sensor", "temperature"),
         vol.Optional(CONF_OT_CH_ACTIVE): _ent("binary_sensor"),
         vol.Optional(CONF_OT_DHW_ACTIVE): _ent("binary_sensor"),
+        vol.Optional(CONF_OT_DEMAND): _ent("binary_sensor"),
+        vol.Optional(CONF_OT_MAX_DT_NUM): _ent(["number", "input_number"]),
     })
     return vol.Schema({
         vol.Required(CONF_CONTROL, default=d[CONF_CONTROL]): _sel(CONTROLS, "control"),
@@ -539,6 +549,8 @@ def opentherm_schema(manual_open: bool = False, limits_open: bool = True) -> vol
         vol.Optional(OT_MANUAL): section(entities, {"collapsed": not manual_open}),
         vol.Required(CONF_OT_MAX_STARTS, default=d[CONF_OT_MAX_STARTS]): _num(0, 24, 1),
         vol.Required(CONF_OT_START_EUR, default=d[CONF_OT_START_EUR]): _num(0, 0.5, 0.01, "€"),
+        vol.Required(CONF_OT_MAX_DT, default=d[CONF_OT_MAX_DT]): _num(0, 15, 0.5, "K"),
+        vol.Required(CONF_OT_WARN_UNFOLLOWED, default=d[CONF_OT_WARN_UNFOLLOWED]): selector.BooleanSelector(),
         vol.Optional(OT_LIMITS): section(vol.Schema({
             vol.Required(CONF_OT_MIN_FLOW, default=d[CONF_OT_MIN_FLOW]): _num(10, 40, 0.5, "°C"),
             vol.Required(CONF_OT_MAX_FLOW, default=d[CONF_OT_MAX_FLOW]): _num(25, 50, 0.5, "°C"),
@@ -897,18 +909,33 @@ class RoostConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
     def _form(self, step_id: str, schema: vol.Schema, values: dict, errors: dict | None = None) -> ConfigFlowResult:
         return self.async_show_form(step_id=step_id, data_schema=self.add_suggested_values_to_schema(schema, values), errors=errors or {})
 
+    def _drop_lost_attempts(self, pump: str) -> bool:
+        """End earlier setups of this heat pump whose dialog is gone; True when one was lost at Weheat's login page.
+        The phone app can reload when the login page sends it back (#12): that flow then waits for good, and Home
+        Assistant would refuse every new attempt (already in progress) until a restart. A closed dialog ends its flow
+        itself, so one still here has no dialog. Lost at the login: go on without it, the login comes after the setup,
+        as a re-authentication, whose flow stays listed on the integration page and can be opened again."""
+        at_login = False
+        for flow in self._async_in_progress(include_uninitialized=True, match_context={"unique_id": pump}):
+            if flow["context"].get("source") == SOURCE_REAUTH:
+                continue
+            at_login |= flow.get("step_id") in ("auth", "creation")
+            self.hass.config_entries.flow.async_abort(flow["flow_id"])
+        return at_login
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             if not _check_weheat(self.hass, user_input[CONF_HEAT_PUMP]):
                 errors[CONF_HEAT_PUMP] = "not_weheat"
             else:
+                lost_at_login = self._drop_lost_attempts(user_input[CONF_HEAT_PUMP])
                 await self.async_set_unique_id(user_input[CONF_HEAT_PUMP])
                 self._abort_if_unique_id_configured()
                 self._data.update(_clean(user_input))
-                if await weheat_implementation(self.hass) is not None:
+                if not lost_at_login and await weheat_implementation(self.hass) is not None:
                     return await self._async_login()
-                return await self.async_step_house()        # no app registration to use: Roost asks later (reauth)
+                return await self.async_step_house()        # no app registration, or the login page lost the setup: later (reauth)
         return self._form("user", start_schema(), _suggest(self.hass, user_input or {}, {CONF_THERMOSTAT: detect.thermostat(self.hass)}), errors)
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -1140,9 +1167,12 @@ class RoostOptionsFlow(OptionsFlow):
                 v = _float_state(self.hass, ents.get(num))
                 if v is not None:
                     limits[key] = v
+        box_dt = _float_state(self.hass, ents.get(CONF_OT_MAX_DT_NUM))    # the box's own ΔT (1.10.0) is the value
         if user_input is None:
-            self._limits_shown = dict(limits)     # written to the box only what is changed from these
+            # the box away when shown: the option as it was, so a form sent unchanged writes nothing to the box
+            self._limits_shown = {**limits, CONF_OT_MAX_DT: box_dt if box_dt is not None else o.get(CONF_OT_MAX_DT)}
         values = {**{k: v for k, v in o.items() if k not in OT_ENTITY_KEYS}, OT_DEVICE: device, OT_MANUAL: ents,
+                  **({CONF_OT_MAX_DT: box_dt} if box_dt is not None else {}),
                   OT_LIMITS: limits,
                   OT_QUIET_SECTION: {k: o[k] for k in (CONF_OT_QUIET, CONF_OT_QUIET_FROM, CONF_OT_QUIET_TO, CONF_OT_QUIET_MAX) if k in o},
                   ADVANCED: {k: o[k] for k in OT_ADVANCED_KEYS if k in o}}
@@ -1164,6 +1194,7 @@ class RoostOptionsFlow(OptionsFlow):
         cur_hi = _float_state(self.hass, flat.get(CONF_OT_MAX_FLOW_NUM))
         if flat.get(CONF_OT_MIN_FLOW) is not None and cur_hi is not None and float(flat[CONF_OT_MIN_FLOW]) >= cur_hi:
             pairs.reverse()
+        pairs.append((CONF_OT_MAX_DT, CONF_OT_MAX_DT_NUM))     # the box's own ΔT (THRM ONE 1.10.0), the same
         for key, num in pairs:
             eid, want = flat.get(num), flat.get(key)
             st = self.hass.states.get(eid) if eid else None
@@ -1282,8 +1313,6 @@ class RoostOptionsFlow(OptionsFlow):
             errors = _times_missing(user_input) or _check_comfort({**{k: self.opts[k] for k in (CONF_DAY_FROM, CONF_DAY_TO) if k in self.opts}, **flat}, self.opts)
             if not errors:
                 for k in (*ADVANCED_KEYS, schedule.ENABLED, schedule.WEEK) if DAYS_KIND in user_input else ():
-                    if k in ADVANCED_KEYS and ot and k in THERMOSTAT_ONLY:
-                        continue                            # not on the form: kept
                     self.opts.pop(k, None)
                 self._update(comfort_schema(kind, ot), user_input)
                 if not flat.get(schedule.ENABLED):

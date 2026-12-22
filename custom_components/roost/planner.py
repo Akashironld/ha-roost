@@ -50,12 +50,13 @@ class HourIn:
     comfort_mask: tuple[bool, bool, bool, bool] | None = None  # local quarter-hours; None preserves legacy hours
     rh: float | None = None    # outdoor relative humidity (%): defrosting (defrost.py); None: assumed damp
     t_adj: float = 0.0         # K to add to t_out for defrosting: today's departure of the unit's sensor (defrost.py)
+    warm: float | None = None  # "warm up": this hour a comfort hour at this temperature instead (None: as set)
 
 
 # Settings the planner takes from what Roost learned of the heat pump, not from the user: they move a little every hour
 # (24-11-2026: the lowest output 2.38 -> 2.34 kW and the indoor unit read as "settings changed" five times a night,
 # and marked days' savings unsure). Compared apart: a replan "learned", never a change of the user's settings.
-LEARNED_SETTINGS = ("ot_q_min", "ot_start_kwh", "ot_run_kw")
+LEARNED_SETTINGS = ("ot_q_min", "ot_start_kwh", "ot_run_kw", "ot_q_max")
 
 
 def user_settings(settings: dict) -> dict:
@@ -87,12 +88,15 @@ class Settings:
     ot: bool = False
     ot_q_min: float = 2.8          # lowest steady heat output (kW): a Weheat P80 at 900 rpm
     ot_step: float = 0.5           # kW between the levels above it
+    ot_q_max: float | None = None  # highest output planned (kW): what the floor takes at the ΔT limit (the water's
+                                   # measured kW/K × ot_max_dt, opentherm.py), but never below what holds comfort in
+                                   # that hour (frost comes first); None: up to what the unit makes
     ot_start_kwh: float = 0.2      # electricity a start costs extra (the first 15-20 min run at a lower COP)
     ot_start_eur: float = 0.05     # what a start is worth avoiding beyond its electricity (€): wear, the hour the unit rests
                                    # after a stop. Not learnable; 28-11-2026: with a learned start of 0.0 kWh and no gain
                                    # of a lower speed the plan stopped an hour for about a cent
     ot_penalty_store: float = 1.0  # per °C·hour above store_max (a level is not limited by the room as a setpoint is)
-    ot_max_starts: int = 0         # at most this many starts in the next 24 hours (0: no limit, only their cost)
+    ot_max_starts: int = 0         # at most this many starts in any 24 hours, those already made counted (0: no limit)
     ot_quiet: tuple | None = None  # (from hour, to hour, kW): not above this output in those local hours (noise)
     ot_penalty_soft: float = 1.0   # per °C·hour below comfort over OpenTherm: Roost steers the heat directly, with no
                                    # thermostat pushing towards comfort as in the setpoint mode. 0.2 left radiators 2-3x
@@ -167,6 +171,9 @@ class Simulator:
         self.stops = getattr(hp, "stops", True)     # no demand at all: the unit stops at once
         self.w_end = 0.0
         self.comfort_deficit = 0.0
+        self.indoor_kwh = 0.0                       # of the last hour's electricity: the indoor unit's pumps
+        # ot_run_kw for the steady thermostat an OpenTherm plan is compared with (set by comparable_steady only)
+        self.base_run_kw = 0.0
         # the thermostat's demand (heatpump.HeatPumpModel.demand), unpacked: this runs millions of times per plan
         self.da, self.dk = hp.a, (hp.k if hp.k is not None else house.C)
         self.d0 = self.dk * (hp.offset - hp.th_diff)
@@ -187,7 +194,7 @@ class Simulator:
         hard = s.away_min if h.away else (s.day_min if h.day else s.night_min)
         lagged = w0 is not None and self.aq < 1.0
         w = w0 or 0.0
-        w_run = 0.0
+        w_run = indoor = 0.0
         internal = m.internal_at(h.hour)
         self.comfort_deficit = 0.0
         if self.ot and sp > 0 and w0 is not None and w0 <= 0.05:
@@ -196,8 +203,9 @@ class Simulator:
             cost += eo * h.p_own + (e - eo) * h.p_grid
             kwh += e
             pen += s.ot_start_eur          # not money paid: counted in the plan's choice, not in its cost
+        comf, warm_from = _comfort(h, s)
         for quarter in range(4):
-            day = h.comfort_mask[quarter] if h.comfort_mask is not None else h.day
+            day = h.warm is not None or (h.comfort_mask[quarter] if h.comfort_mask is not None else h.day)
             hard = s.away_min if h.away else (s.day_min if day else s.night_min)
             loss = He * (T - h.t_out) - internal - h.extra_kw
             if self.ot:
@@ -227,24 +235,34 @@ class Simulator:
                 if w < hp.q_min and not self.ot:
                     cop *= hp.cyc                 # below its lowest output the unit cycles on and off
                 e = w * 0.25 / cop
-                if self.ot and not hp.pumps_anyway(h.t_out, h.t_adj):
-                    e += s.ot_run_kw * 0.25 * share
+                if self.ot:
+                    if not hp.pumps_anyway(h.t_out, h.t_adj):
+                        e_in = s.ot_run_kw * 0.25 * share
+                        e += e_in
+                        indoor += e_in
+                elif self.base_run_kw and not hp.pumps_anyway(h.t_out, h.t_adj):
+                    # below its lowest output the unit cycles: the pumps run for that part of the time. The lowest output
+                    # as over OpenTherm (the same unit), so the same heat takes the same pump hours in both
+                    e_in = self.base_run_kw * 0.25 * min(share, w / s.ot_q_min if s.ot_q_min > 0 else 1.0)
+                    e += e_in
+                    indoor += e_in
                 eo = e if e < own else own
                 cost += eo * h.p_own + (e - eo) * h.p_grid
                 kwh += e
                 heat += w * 0.25
             if T < hard:
                 pen += (hard - T) * 0.25 * s.penalty_hard
-            if day and not h.away and T < s.comfort:
-                self.comfort_deficit += (s.comfort - T) * 0.25
-                pen += (s.comfort - T) * 0.25 * (s.ot_penalty_soft if self.ot else s.penalty_soft)
-            if T > s.warm_from:
-                pen += (T - s.warm_from) * 0.25 * s.penalty_warm
-            if s.penalty_above and T > s.comfort + s.above_margin:
-                pen += (T - s.comfort - s.above_margin) * 0.25 * s.penalty_above
+            if day and not h.away and T < comf:
+                self.comfort_deficit += (comf - T) * 0.25
+                pen += (comf - T) * 0.25 * (s.ot_penalty_soft if self.ot else s.penalty_soft)
+            if T > warm_from:
+                pen += (T - warm_from) * 0.25 * s.penalty_warm
+            if s.penalty_above and T > comf + s.above_margin:
+                pen += (T - comf - s.above_margin) * 0.25 * s.penalty_above
             if self.ot and T > s.store_max:
                 pen += (T - s.store_max) * 0.25 * s.ot_penalty_store
         self.w_end = w
+        self.indoor_kwh = indoor
         return T, E, cost, kwh, heat, pen
 
 
@@ -263,8 +281,9 @@ def hour_grid(sim: Simulator, T, E, sp: float, h: HourIn):
     internal = m.internal_at(h.hour)
     w_run = sp if sp < pmax else pmax
     w = w_run * share
+    comf, warm_from = _comfort(h, s)
     for quarter in range(4):
-        day = h.comfort_mask[quarter] if h.comfort_mask is not None else h.day
+        day = h.warm is not None or (h.comfort_mask[quarter] if h.comfort_mask is not None else h.day)
         hard = s.away_min if h.away else (s.day_min if day else s.night_min)
         loss = He * (T - h.t_out) - internal - h.extra_kw
         E = E + w * 0.25
@@ -280,10 +299,10 @@ def hour_grid(sim: Simulator, T, E, sp: float, h: HourIn):
             cost += eo * h.p_own + (e - eo) * h.p_grid
         pen = pen + np.where(T < hard, (hard - T) * 0.25 * s.penalty_hard, 0.0)
         if day and not h.away:
-            pen = pen + np.where(T < s.comfort, (s.comfort - T) * 0.25 * s.ot_penalty_soft, 0.0)
-        pen = pen + np.where(T > s.warm_from, (T - s.warm_from) * 0.25 * s.penalty_warm, 0.0)
+            pen = pen + np.where(T < comf, (comf - T) * 0.25 * s.ot_penalty_soft, 0.0)
+        pen = pen + np.where(T > warm_from, (T - warm_from) * 0.25 * s.penalty_warm, 0.0)
         if s.penalty_above:
-            pen = pen + np.where(T > s.comfort + s.above_margin, (T - s.comfort - s.above_margin) * 0.25 * s.penalty_above, 0.0)
+            pen = pen + np.where(T > comf + s.above_margin, (T - comf - s.above_margin) * 0.25 * s.penalty_above, 0.0)
         pen = pen + np.where(T > s.store_max, (T - s.store_max) * 0.25 * s.ot_penalty_store, 0.0)
     return T, E, cost + pen
 
@@ -310,8 +329,9 @@ def hour_grid_th(sim: Simulator, T, E, sp: float, h: HourIn):
     pen = np.zeros(shape)
     own = h.own_kw * 0.25
     internal = m.internal_at(h.hour)
+    comf, warm_from = _comfort(h, s)
     for quarter in range(4):
-        day = h.comfort_mask[quarter] if h.comfort_mask is not None else h.day
+        day = h.warm is not None or (h.comfort_mask[quarter] if h.comfort_mask is not None else h.day)
         hard = s.away_min if h.away else (s.day_min if day else s.night_min)
         loss = He * (T - h.t_out) - internal - h.extra_kw
         d = sim.da * (loss - sun) + sim.dk * (sp - T) + sim.d0
@@ -333,10 +353,10 @@ def hour_grid_th(sim: Simulator, T, E, sp: float, h: HourIn):
             cost = cost + np.where(on, eo * h.p_own + (e - eo) * h.p_grid, 0.0)
         pen = pen + np.where(T < hard, (hard - T) * 0.25 * s.penalty_hard, 0.0)
         if day and not h.away:
-            pen = pen + np.where(T < s.comfort, (s.comfort - T) * 0.25 * s.penalty_soft, 0.0)
-        pen = pen + np.where(T > s.warm_from, (T - s.warm_from) * 0.25 * s.penalty_warm, 0.0)
+            pen = pen + np.where(T < comf, (comf - T) * 0.25 * s.penalty_soft, 0.0)
+        pen = pen + np.where(T > warm_from, (T - warm_from) * 0.25 * s.penalty_warm, 0.0)
         if s.penalty_above:
-            pen = pen + np.where(T > s.comfort + s.above_margin, (T - s.comfort - s.above_margin) * 0.25 * s.penalty_above, 0.0)
+            pen = pen + np.where(T > comf + s.above_margin, (T - comf - s.above_margin) * 0.25 * s.penalty_above, 0.0)
     return T, E, cost + pen
 
 
@@ -394,17 +414,24 @@ def _search_grid(sim: Simulator, hours: list[HourIn], sps: list[float], s: Setti
 def baseline_sp(s: Settings, hp: HeatPumpModel, house: HouseModel, h: HourIn) -> float:
     """The steady thermostat to compare with: the setpoint that holds the room (not the thermostat's own reading) at
     the comfort temperature (or the night setting) in this hour's weather, from the unit's learned response."""
-    room = s.away_min if h.away else (s.comfort if (h.day or s.baseline_night is None) else s.baseline_night)
+    room = s.away_min if h.away else (_comfort(h, s)[0] if (h.day or h.warm is not None or s.baseline_night is None) else s.baseline_night)
     k = hp.k if hp.k is not None else house.C
     loss = house.loss(h.wind) * (room - h.t_out) - house.g * h.rad - house.internal_at(h.hour)
     return room + hp.th_diff - hp.offset + (1 - hp.a) * max(0.0, loss) / max(0.1, k)
 
 
+def _comfort(h: HourIn, s: Settings) -> tuple[float, float]:
+    """This hour's comfort temperature and the room above which warmth costs a little: as set, or "warm up"."""
+    if h.warm is None:
+        return s.comfort, s.warm_from
+    return h.warm, max(s.warm_from, h.warm + 0.5)
+
+
 def _deficit(T: float, h: HourIn, s: Settings, quarter_deficit: float = 0.0) -> float:
     """Comfort shortfall at the end of an hour (°C), counted in the comfort hours only."""
-    if h.comfort_mask is not None:
+    if h.comfort_mask is not None and h.warm is None:
         return quarter_deficit
-    return max(0.0, s.comfort - T) if h.day and not h.away else 0.0
+    return max(0.0, _comfort(h, s)[0] - T) if (h.day or h.warm is not None) and not h.away else 0.0
 
 
 _Steady = tuple[float, float, float, float, float, list[tuple[float, ...]], float]   # one offset's outcome
@@ -420,7 +447,11 @@ def comparable_steady(sim: Simulator, hours: list[HourIn], T0: float, E0: float,
     the step costs (#5), the colder one like it cost it.
     `trace`: filled with what the chosen steady thermostat does per hour (setpoint, room, kWh, cost), for the breakdown."""
     if sim.ot:          # OpenTherm: still compared with a steady room thermostat (what most owners run)
+        # its unit's indoor pumps cost the same per hour of heating as in Roost's plan (21-12-2026: only Roost paid them,
+        # € 0.15-0.30 a day on mild days, so the saving read too low)
+        run_kw = sim.s.ot_run_kw
         sim = Simulator(sim.m, sim.hp, replace(sim.s, ot=False))
+        sim.base_run_kw = run_kw
     s, hp = sim.s, sim.hp
     last: _Steady | None = None
     prev: _Steady | None = None
@@ -669,14 +700,28 @@ def plan(house: HouseModel, hp: HeatPumpModel, s: Settings, hours: list[HourIn],
     return _report(sim, house, hp, s, hours, t_now, e_now, report, w_now, rooms, seq, extra_rooms)
 
 
+def allowed_levels(lv: list[float], h: HourIn, hp: HeatPumpModel, house: HouseModel, s: Settings, quiet: bool) -> list[int]:
+    """OpenTherm: the levels (indexes in lv) the plan may choose in hour h, off and the lowest output always."""
+    pmax = hp.pmax(h.t_out)
+    # levels above what the unit can make this hour are the same as its maximum: only the first of them
+    allowed = [a for a in range(len(lv)) if a <= 1 or lv[a - 1] < pmax - 1e-9]
+    if s.ot_q_max is not None:                # the ΔT limit (what the floor takes), never below what holds comfort
+        cap = max(s.ot_q_max, hold_kw(house, h, _comfort(h, s)[0]) + s.ot_step)
+        allowed = [a for a in allowed if a <= 1 or lv[a] <= cap + 1e-9]
+    if quiet and s.ot_quiet:                  # quiet hours: not above this output (the outdoor unit's noise)
+        allowed = [a for a in allowed if lv[a] <= max(s.ot_q_min, s.ot_quiet[2]) + 1e-9]
+    return allowed
+
+
 def plan_ot(house: HouseModel, hp: HeatPumpModel, s: Settings, hours: list[HourIn], t_now: float, e_now: float,
             level_now: float, report: int = 24, rooms: list[dict] | None = None, fixed: list[float] | None = None,
-            extra_rooms: int | None = None) -> Plan:
+            extra_rooms: int | None = None, started: tuple[float, ...] = ()) -> Plan:
     """OpenTherm: plan a heat output per hour (kW; 0 = off, else from s.ot_q_min up) instead of a room setpoint.
     The same search over room × stored heat, with the output that ran the hour before as the third dimension: from
     off, a start costs s.ot_start_kwh (the first 15-20 min run at a poor COP), a change of level s.switch_cost / 5.
     Off is always a whole hour, which covers the unit's rest after a stop (a Weheat waits ~60 min). level_now: the
-    output now (0 when it stands still). The plan's `sp` is the level here; opentherm.py turns it into a flow."""
+    output now (0 when it stands still). The plan's `sp` is the level here; opentherm.py turns it into a flow.
+    started: the starts already made, in hours before the first hour (for the limit on starts)."""
     s = replace(s, ot=True)
     sim = Simulator(house, hp, s)
     if fixed:
@@ -701,6 +746,15 @@ def plan_ot(house: HouseModel, hp: HeatPumpModel, s: Settings, hours: list[HourI
         a, b = s.ot_quiet[0], s.ot_quiet[1]
         return (a <= hour < b) if a < b else (hour >= a or hour < b)
 
+    def start_cost(k: int, mult: float) -> float:
+        """What a start in hour k counts for. A limit on starts: dearer each round (from at least 0.2 kWh, also when a
+        start costs nothing), and dear from the first round in an hour where the starts already made fill the limit:
+        those hours wait or run on, but a cold house still starts."""
+        if s.ot_max_starts and sum(k + ago < 24 for ago in started) >= s.ot_max_starts:
+            mult = min(27.0, 9.0 * mult)
+        kwh = s.ot_start_kwh if mult == 1.0 else max(0.2, s.ot_start_kwh)
+        return (kwh * hours[k].p_grid + s.ot_start_eur) * mult
+
     def search(start_mult: float) -> list[float]:
         V = [[[end(t_lo + i * dT, j * dE)] * NA for j in range(NE)] for i in range(NT)]
 
@@ -722,13 +776,8 @@ def plan_ot(house: HouseModel, hp: HeatPumpModel, s: Settings, hours: list[HourI
         choice: list = [None] * H
         for k in range(H - 1, -1, -1):
             h = hours[k]
-            pmax = hp.pmax(h.t_out)
-            # levels above what the unit can make this hour are the same as its maximum: only the first of them
-            allowed = [a for a in range(NA) if a <= 1 or lv[a - 1] < pmax - 1e-9]
-            if quiet(h.hour) and s.ot_quiet:          # quiet hours: not above this output (the outdoor unit's noise)
-                allowed = [a for a in allowed if lv[a] <= max(s.ot_q_min, s.ot_quiet[2]) + 1e-9]
-            # a limit on starts: dearer starts each round (from at least 0.2 kWh, also when a start costs nothing)
-            start = ((s.ot_start_kwh if start_mult == 1.0 else max(0.2, s.ot_start_kwh)) * h.p_grid + s.ot_start_eur) * start_mult
+            allowed = allowed_levels(lv, h, hp, house, s, quiet(h.hour))
+            start = start_cost(k, start_mult)
             Vn = [[[0.0] * NA for _ in range(NE)] for _ in range(NT)]
             ch = [[[0] * NA for _ in range(NE)] for _ in range(NT)]
             for i in range(NT):
@@ -773,10 +822,7 @@ def plan_ot(house: HouseModel, hp: HeatPumpModel, s: Settings, hours: list[HourI
         # what each level does in each hour from every grid point: the same for every round of the search
         trans = []
         for h in hours:
-            pmax = hp.pmax(h.t_out)
-            allowed = [a for a in range(NA) if a <= 1 or lv[a - 1] < pmax - 1e-9]
-            if quiet(h.hour) and s.ot_quiet:
-                allowed = [a for a in allowed if lv[a] <= max(s.ot_q_min, s.ot_quiet[2]) + 1e-9]
+            allowed = allowed_levels(lv, h, hp, house, s, quiet(h.hour))
             rows = {}
             for a in allowed:
                 T1, E1, cp = hour_grid(sim, T0g, E0g, lv[a], h)
@@ -799,8 +845,7 @@ def plan_ot(house: HouseModel, hp: HeatPumpModel, s: Settings, hours: list[HourI
             V = np.repeat(V_end[:, :, None], NA, axis=2)
             choice: list = [None] * H
             for k in range(H - 1, -1, -1):
-                h = hours[k]
-                start = ((s.ot_start_kwh if start_mult == 1.0 else max(0.2, s.ot_start_kwh)) * h.p_grid + s.ot_start_eur) * start_mult
+                start = start_cost(k, start_mult)
                 tot = np.full((NA, NT, NE), np.inf)
                 for a, (cp, i0, fx, j0, fy) in trans[k].items():
                     Vv = V[:, :, a]
@@ -834,10 +879,10 @@ def plan_ot(house: HouseModel, hp: HeatPumpModel, s: Settings, hours: list[HourI
                     T, E = T + E / house.C, 0.0
             return seq
 
-    # at most s.ot_max_starts starts in the first 24 hours: the search again with dearer starts until it keeps to that
+    # at most s.ot_max_starts starts in any 24 hours: the search again with dearer starts until it keeps to that
     mult, seq = 1.0, search(1.0)
     for _ in range(3):
-        if not s.ot_max_starts or count_starts(seq[:24], level_now) <= s.ot_max_starts:
+        if not s.ot_max_starts or most_starts(seq[:24], level_now, started) <= s.ot_max_starts:
             break
         mult *= 3.0
         seq = search(mult)
@@ -851,6 +896,19 @@ def count_starts(levels: list[float], level_now: float = 0.0) -> int:
         n += prev <= 0.05 and v > 0.05
         prev = v
     return n
+
+
+def most_starts(levels: list[float], level_now: float = 0.0, started: tuple[float, ...] = ()) -> int:
+    """The most starts in any 24 hours that end with a planned one, the starts already made (hours ago) counted. Only
+    looking ahead, each stop made room for a new start: 23:00 and 12:00 with a limit of one (22-12-2026)."""
+    prev, at = level_now, []
+    for k, v in enumerate(levels):
+        if prev <= 0.05 and v > 0.05:
+            at.append(float(k))
+        prev = v
+    past = [-ago for ago in started]
+    # a start made within the hour now lies after the start of hour 0: it counts too
+    return max((sum(k - 24 < x for x in past) + sum(k - 24 < x <= k for x in at) for k in at), default=0)
 
 
 def _report(sim: Simulator, house: HouseModel, hp: HeatPumpModel, s: Settings, hours: list[HourIn], t_now: float,
@@ -960,6 +1018,8 @@ def explain(p: Plan, hours: list[HourIn], room: float, s: Settings, hp: HeatPump
         return Reason("no_plan")
     ph, h = p.hours[i], hours[i]
     sp = ph.sp
+    if h.warm is not None:
+        return Reason("warm_up", {"sp": h.warm})
     hold = baseline_sp(Settings(comfort=s.comfort), hp, house, h) if hp and house else s.comfort
     th = hp.th_diff if hp else 0.0
     j = max(0, min(i, len(p.hours) - 12))
@@ -1010,6 +1070,8 @@ def explain_ot(p: Plan, hours: list[HourIn], room: float, s: Settings, house: Ho
         return Reason("no_plan")
     ph, h = p.hours[i], hours[i]
     level = ph.level if ph.level is not None else ph.sp
+    if h.warm is not None and level > 0.05:
+        return Reason("warm_up", {"sp": h.warm})
     need = hold_kw(house, h, s.comfort)
     j = max(0, min(i, len(p.hours) - 12))
     prices = sorted(x.price for x in p.hours[j:j + 12])
@@ -1046,7 +1108,7 @@ def explain_hours(p: Plan, hours: list[HourIn], room: float, s: Settings, hp: He
     return [explain(p, hours, rooms[i], s, hp, house, floor, i) for i in range(min(len(p.hours), len(hours)))]
 
 
-REPLAY_VERSION = 6      # v0.9.1: the house calibrated to the day (OpenTherm); v0.8.0: the unit stops at once without
+REPLAY_VERSION = 7      # the steady thermostat pays for the indoor pumps too; 6, v0.9.1: the house calibrated to the day (OpenTherm); v0.8.0: the unit stops at once without
 #                         demand; v0.7.8: quarter-hour weekly comfort
 CALIB_MAX_KW = savings.CALIB_LIMIT_KW    # the most heat the day's calibration may add to or take from the house's loss, per hour
 
@@ -1102,7 +1164,7 @@ def replay_day(house: HouseModel, hp: HeatPumpModel, s: Settings, entries: list[
         return None
     hours = [HourIn(t_out=e["t_out"], wind=e.get("wind", 3.5), rad=e.get("rad", 0.0), p_grid=e["p_grid"], p_own=e.get("p_own", e["p_grid"]),
                     own_kw=e.get("own", 0.0), day=e.get("day", True), dhw=e.get("dhw", 0.0), hour=e.get("hour", -1), comfort_mask=e.get("comfort_mask"),
-                    away=e.get("away", False), p_imp=e.get("p_imp")) for e in entries]
+                    away=e.get("away", False), p_imp=e.get("p_imp"), warm=e.get("warm")) for e in entries]
     sim = Simulator(house, hp, s)
     T0, E0 = entries[0]["T"], entries[0].get("E", 0.0)
     # The same output at the start for both alternatives, with the same learned delay as the forward plan.
@@ -1117,13 +1179,14 @@ def replay_day(house: HouseModel, hp: HeatPumpModel, s: Settings, entries: list[
         hours = [replace(h, extra_kw=h.extra_kw + calib) for h in hours]
     end = _end_value(sim, hours, s.comfort)
     w = w0
-    T, E, cost, deficit = T0, E0, 0.0, 0.0
+    T, E, cost, deficit, indoor = T0, E0, 0.0, 0.0, 0.0
     rows = []
     for e, h in zip(entries, hours, strict=False):
         sp = float(e.get("sp_mean", e["sp"]))
         T, E, c, kwh, *_ = sim.hour(T, E, sp, h, w)
         w = sim.w_end
         cost += c
+        indoor += sim.indoor_kwh
         deficit += _deficit(T, h, s, sim.comfort_deficit)
         rows.append((sp, T, kwh, c))
     trace: dict = {}
@@ -1131,6 +1194,7 @@ def replay_day(house: HouseModel, hp: HeatPumpModel, s: Settings, entries: list[
     bd = breakdown(hours, rows, trace, end(T, E), end(Tb, Eb), deficit)
     for r, e in zip(bd["hours"], entries, strict=False):
         r["ts"] = e.get("ts")
+    bd["indoor_kwh"] = round(indoor, 3)     # in "kwh", but not on the heat pump's own meter (savings.assess_day)
     bd["calib_kw"] = calib
     bd["calib_mae"] = None if mae_raw is None else [round(mae_raw, 3), round(mae_cal, 3) if mae_cal is not None else None]
     return cost + end(T, E), base + end(Tb, Eb), bd
@@ -1152,7 +1216,7 @@ def what_if_day(house: HouseModel, hp: HeatPumpModel, s: Settings, entries: list
         return None
     hours = [HourIn(extra_kw=extra_kw, t_out=e["t_out"], wind=e.get("wind", 3.5), rad=e.get("rad", 0.0), p_grid=e["p_grid"], p_own=e.get("p_own", e["p_grid"]),
                     own_kw=e.get("own", 0.0), day=e.get("day", True), dhw=e.get("dhw", 0.0), hour=e.get("hour", -1), comfort_mask=e.get("comfort_mask"),
-                    away=e.get("away", False), p_imp=e.get("p_imp")) for e in entries]
+                    away=e.get("away", False), p_imp=e.get("p_imp"), warm=e.get("warm")) for e in entries]
     s = replace(s, ot=ot)
     sim = Simulator(house, hp, s)
     end = _end_value(sim, hours, s.comfort)

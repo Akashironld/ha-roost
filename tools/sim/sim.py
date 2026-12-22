@@ -62,6 +62,10 @@ OT_RAMP = os.environ.get("SIM_OT_RAMP") == "1"
 OT_STEP_S = int(os.environ.get("SIM_OT_STEP", "600"))   # the control's round (2 min in Home Assistant)
 # SIM_PUBLISH=1: day-ahead prices as published: tomorrow's come at 13:00, so before that the plan ends at 23:00 today
 PUBLISH = os.environ.get("SIM_PUBLISH") == "1"
+# the water's heat per K between flow and return (kW/K = mass flow × c): a Weheat P80 ran 1.0-1.3 m³/h (18-12-2026),
+# 1.15-1.5 kW/K. The return is the flow made less the heat over it. SIM_DT=off: Roost without the ΔT limit (before)
+OT_MCP = float(os.environ.get("SIM_MCP", "1.3"))
+DT_ON = os.environ.get("SIM_DT") != "off"
 
 
 def horizon(ts: int) -> int:
@@ -497,7 +501,7 @@ def run(name: str, days: int = 7, seed: int = 1) -> dict:
         s_ot = replace(s, ot=True)
         pump_t = OTPump(k_true, n, OT_QMIN, true_hp, s_ot.ot_cop_low, ramp=OT_RAMP)
         obs, stops, was = [], [], False
-        cs = ot.OTSettings(q_min=s_ot.ot_q_min, k=k_true * OT_K_BIAS, n=n)
+        cs = ot.OTSettings(q_min=s_ot.ot_q_min, k=k_true * OT_K_BIAS, n=n, max_dt=ot.MAX_DT if DT_ON else 0.0)
         mem = ot.OTMemory()
         sim_ot = planner.Simulator(true_house, true_hp, s_ot)
         T, E = T0, E0
@@ -508,6 +512,7 @@ def run(name: str, days: int = 7, seed: int = 1) -> dict:
                "room_below": 0, "room_low": 99.0, "max_sp": 0.0, "starts": 0, "replans": 0, "flows": [], "levels": []}
         start = DAY0 * 86400
         made = (0.0, None)
+        ret = T0 + 2.0
         for k_h in range(days * 24):
             ts = start + k_h * 3600
             h = ts % 86400 // 3600
@@ -543,6 +548,8 @@ def run(name: str, days: int = 7, seed: int = 1) -> dict:
                 plan_pump = pump
                 if os.environ.get("SIM_PLAN_COP_FROST") == "off":     # the planner without the frost turn (before 28-11-2026)
                     plan_pump = replace(pump, low_mild=s_ot.ot_cop_low, low_frost=s_ot.ot_cop_low)
+                if DT_ON and mem.mcp:
+                    s_ot = replace(s_ot, ot_q_max=round(mem.mcp * cs.max_dt * 2) / 2)
                 p = planner.plan_ot(house, plan_pump, s_ot, hours, T, E, q_prev, 24)
                 level = p.first.level
                 level_next = p.hours[1].level if len(p.hours) > 1 else None
@@ -562,11 +569,13 @@ def run(name: str, days: int = 7, seed: int = 1) -> dict:
                 else:
                     d = ot.decide(now, level, T, s.day_min if day else s.night_min, mem, cs, True, measured_kw=pump_t.reported if pump_t.running else None,
                                   measured_flow=made[1], running=pump_t.running, pump_max_flow=40.0,
-                                  next_level=level_next)
+                                  next_level=level_next, return_temp=ret)
                     f = d.flow
                     mem.last_write = now
                 q, e, fl = pump_t.step(now, f, T, t, OT_STEP_S)
                 made = (q, fl)
+                # the water back from the floor: the flow made less the heat it gave; standing still, near the room
+                ret = fl - q / OT_MCP if pump_t.running and fl is not None else T + 2.0
                 if was and not pump_t.running:
                     stops.append([now, None, f > 0])
                 elif pump_t.running and not was and stops and stops[-1][1] is None:

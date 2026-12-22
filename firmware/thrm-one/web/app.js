@@ -32,7 +32,7 @@ const T = NL ? {
   points: "Punten", lg_curve: "stooklijn", lg_now: "nu", lg_req: "gevraagd door Home Assistant", lg_lim: "min/max", out: "Buiten °C", flow: "Aanvoer °C", add: "Punt toevoegen", save: "Stooklijn opslaan",
   roost_lock: "Roost houdt deze stooklijn bij. Zet Volg Roost uit om zelf te wijzigen.",
   now_pt: (o, f) => `Nu ${o} buiten → ${f} aanvoer`, now_none: f => `Geen buitentemperatuur → vaste aanvoer ${f}`,
-  soft: "Zachte start vanaf", tip_soft: "Bij een start vraagt het kastje eerst retour + 2 °C, zodat de pomp meteen start. Is het verschil met de gewenste aanvoer groter dan dit, dan loopt het in stappen van 1 °C per minuut op, zodat de pomp niet lang op hoog toerental draait. Kleiner verschil = direct. 0 = altijd direct.",
+  soft: "Max ΔT boven retour", tip_soft: "Stuurt het kastje zelf (stooklijn, of het plan van Roost zonder Roost), dan vraagt het hooguit zoveel boven de retourtemperatuur, zodat de pomp rustig en zuinig draait. Is de kamer 2 °C te koud, dan vervalt de grens. Stuurt Roost, dan doet Roost dit zelf. 0 = geen grens.",
   minon: "Minimaal aan", tip_minon: "Pendelbeveiliging: is de warmtevraag aangegaan, dan blijft hij minstens zo lang aan (op minimale aanvoer als de vraag eerder wegvalt). Geldt in elke stand; alleen Verwarming uit gaat er direct doorheen.",
   minoff: "Minimaal uit", tip_minoff: "Pendelbeveiliging: is de warmtevraag uitgegaan, dan blijft hij minstens zo lang uit. Beschermt de compressor tegen vaak starten.",
   lock_on: m => `pendelbeveiliging: nog ${m} min aan`, lock_off: m => `pendelbeveiliging: nog ${m} min uit`,
@@ -40,7 +40,7 @@ const T = NL ? {
   adj: a => ` (${a > 0 ? "+" : ""}${a.toLocaleString("nl-NL", {maximumFractionDigits: 1})} kamer)`,
   shift: "Hele lijn", tip_shift: "Verschuift alle punten tegelijk een halve graad omhoog of omlaag (warmer of kouder). Daarna opslaan.",
   copyr: "Lijn van Roost", copyr_btn: "Overnemen", tip_copyr: "Kopieert de stooklijn van Roost één keer; daarna pas je hem zelf aan.", lg_roost: "Roost",
-  min: "Minimale aanvoer", tip_min: "Laagste aanvoer die het kastje vraagt. Ook het startpunt van een zachte start.",
+  min: "Minimale aanvoer", tip_min: "Laagste aanvoer die het kastje vraagt.",
   max: "Maximale aanvoer", tip_max: "Hoogste aanvoer, ook als grens naar de warmtepomp gestuurd (OpenTherm ID 57). Nooit hoger dan wat de warmtepomp zelf toestaat (ID 49; de Weheat staat 40 °C toe). Voor vloerverwarming 45 °C of lager.",
   fixed: "Vaste aanvoer", tip_fixed: "Gebruikt als er geen buitentemperatuur is (warmtepomp en Home Assistant allebei stil).",
   sensor: "Kamersensor", tip_sensor: "Entiteit in Home Assistant die de kamer meet, bijvoorbeeld sensor.kamer_temperatuur. Na opslaan herstart het kastje eenmalig.",
@@ -99,7 +99,7 @@ const T = NL ? {
   points: "Points", lg_curve: "heating curve", lg_now: "now", lg_req: "requested by Home Assistant", lg_lim: "min/max", out: "Outside °C", flow: "Flow °C", add: "Add point", save: "Save heating curve",
   roost_lock: "Roost maintains this curve. Turn off Follow Roost to edit it.",
   now_pt: (o, f) => `Now ${o} outside → ${f} flow`, now_none: f => `No outside temperature → fixed flow ${f}`,
-  soft: "Soft start above", tip_soft: "At a start the box first asks return + 2 °C so the pump starts at once. If the gap to the wanted flow is larger than this, it rises 1 °C per minute so the pump does not run at high speed for long. Smaller gap = straight away. 0 = always straight away.",
+  soft: "Max ΔT above return", tip_soft: "When the box steers itself (heating curve, or Roost’s plan without Roost) it asks at most this much above the return temperature, so the pump runs calm and efficient. With the room 2 °C too cold there is no limit. While Roost steers, Roost does this itself. 0 = no limit.",
   minon: "Minimum on", tip_minon: "Anti-cycling: once heat demand starts it stays on at least this long (at minimum flow if the demand ends earlier). Applies in every mode; only Heating off overrides it.",
   minoff: "Minimum off", tip_minoff: "Anti-cycling: once heat demand stops it stays off at least this long. Protects the compressor against frequent starts.",
   lock_on: m => `anti-cycling: on for ${m} more min`, lock_off: m => `anti-cycling: off for ${m} more min`,
@@ -107,7 +107,7 @@ const T = NL ? {
   adj: a => ` (${a > 0 ? "+" : ""}${a.toLocaleString("en-GB", {maximumFractionDigits: 1})} room)`,
   shift: "Whole curve", tip_shift: "Moves all points half a degree up or down (warmer or cooler). Save afterwards.",
   copyr: "Roost curve", copyr_btn: "Copy", tip_copyr: "Copies the Roost heating curve once; you then adjust it yourself.", lg_roost: "Roost",
-  min: "Minimum flow", tip_min: "Lowest flow the box asks for; also where a soft start begins.",
+  min: "Minimum flow", tip_min: "Lowest flow the box asks for.",
   max: "Maximum flow", tip_max: "Highest flow, also sent to the heat pump as a limit (OpenTherm ID 57). Never above what the heat pump allows (ID 49; the Weheat allows 40 °C). 45 °C or lower for underfloor heating.",
   fixed: "Fixed flow", tip_fixed: "Used when there is no outside temperature (heat pump and Home Assistant both silent).",
   sensor: "Room sensor", tip_sensor: "Home Assistant entity that measures the room, for example sensor.living_room_temperature. The box restarts once after saving.",
@@ -262,7 +262,7 @@ function render() {
   const control = `<section class="card"><h2>${T.c_control}</h2>${mode}
     ${switchRow("switch/Heating", T.heating, T.tip_heating)}
     ${haMode ? numberRow("number/Flow Setpoint", T.fs, T.tip_fs) + numberRow("number/Command Timeout", T.to, T.tip_to) : ""}
-    ${numberRow("number/Soft Start Above", T.soft, T.tip_soft)}${numberRow("number/Min Run Time", T.minon, T.tip_minon)}${numberRow("number/Min Off Time", T.minoff, T.tip_minoff)}
+    ${numberRow("number/Max Delta T", T.soft, T.tip_soft)}${numberRow("number/Min Run Time", T.minon, T.tip_minon)}${numberRow("number/Min Off Time", T.minoff, T.tip_minoff)}
     ${lockTxt ? `<div class="note">${esc(lockTxt)}</div>` : ""}
     </section>`;
 

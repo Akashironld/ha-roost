@@ -183,7 +183,8 @@
               "lowest_setpoint": "Roost stellt das Thermostat nie niedriger. Eine niedrigere Einstellung lässt eine träge Wärmepumpe früher stoppen, aber wenn Home Assistant ausfällt, bleibt das Thermostat dort, wo Roost es gelassen hat. Nur bei Steuerung über das Thermostat.",
               "max_above_room": "Hält ein OpenTherm-Thermostat bei lauwarmem Wasser (hoher COP). Nur bei Steuerung über das Thermostat.",
               "baseline_night": "Die Ersparnis wird gegenüber einem konstanten Thermostat auf Komforttemperatur gezeigt, der üblichen Empfehlung für Wärmepumpen.",
-              "weather_source": "Open-Meteo braucht kein Konto und liefert Strahlung und Wind (das Hausmodell nutzt beides)."
+              "weather_source": "Open-Meteo braucht kein Konto und liefert Strahlung und Wind (das Hausmodell nutzt beides).",
+              "min_interval": "Nur bei Steuerung über das Thermostat."
             }
           },
           "weekly_schedule": {
@@ -393,7 +394,8 @@
               "lowest_setpoint": "Roost stellt das Thermostat nie niedriger. Eine niedrigere Einstellung lässt eine träge Wärmepumpe früher stoppen, aber wenn Home Assistant ausfällt, bleibt das Thermostat dort, wo Roost es gelassen hat. Nur bei Steuerung über das Thermostat.",
               "max_above_room": "Hält ein OpenTherm-Thermostat bei lauwarmem Wasser (hoher COP). Nur bei Steuerung über das Thermostat.",
               "baseline_night": "Die Ersparnis wird gegenüber einem konstanten Thermostat auf Komforttemperatur gezeigt, der üblichen Empfehlung für Wärmepumpen.",
-              "weather_source": "Open-Meteo braucht kein Konto und liefert Strahlung und Wind (das Hausmodell nutzt beides)."
+              "weather_source": "Open-Meteo braucht kein Konto und liefert Strahlung und Wind (das Hausmodell nutzt beides).",
+              "min_interval": "Nur bei Steuerung über das Thermostat."
             }
           },
           "weekly_schedule": {
@@ -495,12 +497,16 @@
           "control": "Steuerung",
           "ot_max_starts": "Höchstens so viele Starts pro 24 Stunden",
           "ot_start_eur": "Kosten eines Starts",
-          "ot_device": "OpenTherm-Box"
+          "ot_max_dt": "Vorlauf höchstens so weit über dem Rücklauf",
+          "ot_device": "OpenTherm-Box",
+          "ot_warn_not_following": "Hinweis, wenn die Wärmepumpe der Box nicht folgt"
         },
         "data_description": {
           "ot_max_starts": "0 = keine Grenze (ein Start zählt dann noch seinen Strom und die Kosten eines Starts).",
           "ot_start_eur": "Was es wert ist, einen Start zu vermeiden, zusätzlich zum Strom: Verschleiß und die Stunde, die die Wärmepumpe nach einem Stopp ruht. Roost stoppt und startet dann nur neu, wenn das mehr bringt als dies.",
-          "ot_device": "Die Box als Gerät wählen: Roost findet ihre Entitäten selbst."
+          "ot_max_dt": "Der Vorlauf folgt dem Boden: Roost fordert höchstens so viele K über dem Rücklauf, damit eine höhere Komforttemperatur den Boden Schritt für Schritt aufwärmt statt sofort den höchsten Vorlauf zu verlangen (besserer COP, ruhiger für die Wärmepumpe). Die Grenze weicht, wenn das Haus mehr Wärme braucht (Frost) oder der Raum unter seinem Minimum liegt. 0 = keine Grenze. Nur mit OpenTherm; ein Thermostat steuert den Raum, nicht den Vorlauf.",
+          "ot_device": "Die Box als Gerät wählen: Roost findet ihre Entitäten selbst.",
+          "ot_warn_not_following": "Ein Reparaturhinweis, wenn die Wärmepumpe eine Stunde heizt, während die Box nichts anfordert (sie läuft dann nach ihrer eigenen Heizkurve aus der App, nicht über OpenTherm)."
         },
         "sections": {
           "advanced": {
@@ -532,8 +538,11 @@
               "ot_max_flow_number": "Höchster Vorlauf an der Box (number, optional)",
               "ot_follow_curve": "Ersatzheizkurve folgt Roost (switch, optional)",
               "ot_flow_temperature": "Vorlauftemperatur an der Box (sensor, optional)",
+              "ot_return_temperature": "Rücklauftemperatur an der Box (sensor, optional)",
               "ot_heating_active": "Heizen aktiv an der Box (binary sensor, optional)",
-              "ot_hot_water_active": "Warmwasser aktiv an der Box (binary sensor, optional)"
+              "ot_hot_water_active": "Warmwasser aktiv an der Box (binary sensor, optional)",
+              "ot_max_dt_number": "Max. ΔT an der Box",
+              "ot_heat_demand": "Wärmeanforderung der Box"
             },
             "data_description": {
               "ot_min_run_time": "Roost liest sie und plant damit; ohne rechnet Roost mit 30 Minuten.",
@@ -671,6 +680,12 @@
       },
       "import_history": {
         "name": "Verlauf von Weheat importieren"
+      },
+      "warm_up": {
+        "name": "2 Stunden wärmer"
+      },
+      "warm_up_end": {
+        "name": "Wärmer beenden"
       }
     }
   },
@@ -805,6 +820,10 @@
       "title": "{name}: Das Thermostat wird auch von einem Zeitplan geändert",
       "description": "Änderungen, die Roost nicht gemacht hat, kommen jeden Tag zur selben Zeit: {times}. Das ist ein Zeitplan im Thermostat selbst oder eine andere Automatisierung. Er arbeitet gegen Roost: Nach jeder Änderung pausiert Roost. Schalte diesen Zeitplan aus (Roost plant den ganzen Tag) oder entferne die Automatisierung. Diese Änderungen werden nicht für Komfortvorschläge verwendet."
     },
+    "thermostat_no_effect": {
+      "title": "{name}: Das Verstellen des Thermostats bewirkt nichts",
+      "description": "Roost hat {thermostat} zweimal verstellt, aber der Sollwert, den die Wärmepumpe vom Thermostat bekommt, blieb gleich. Wahrscheinlich zeigt diese Entität das Thermostat nur an (zum Beispiel ein Template) und kann es nicht einstellen. Wähle unter Konfigurieren → Haus und Thermostat eine Klima-Entität, die das Thermostat wirklich einstellt. Bis dahin plant Roost weiter, kann aber nicht steuern."
+    },
     "no_lever": {
       "title": "{name}: Der Sollwert bewegt die Wärmepumpe kaum",
       "description": "Roost hat gelernt, dass eine Änderung am Thermostat die Leistung der Wärmepumpe nur um {k} kW pro °C ändert. Die Wärmepumpe läuft wahrscheinlich nach ihrer eigenen Heizkurve, oder das Thermostat gibt den Sollwert nicht weiter. Roost plant weiter, kann so aber keine Wärme in günstigere Stunden verschieben. Prüfe, ob die Wärmepumpe dem Thermostat folgt (Weheat-App)."
@@ -918,6 +937,10 @@
     "opentherm_fallback": {
       "title": "OpenTherm-Box nicht von Roost gesteuert",
       "description": "{name} steuert die Wärmepumpe über OpenTherm, aber die OpenTherm-Box ist im Ersatzbetrieb: sie heizt nach ihrer Ersatzheizkurve oder nach dem Plan, den Roost ihr gab (die Box meldet {state}). Prüfe, ob Home Assistant die Box erreicht und ihre Regelart auf Home Assistant steht. Der Hinweis verschwindet, sobald Roost wieder steuert."
+    },
+    "opentherm_not_followed": {
+      "title": "{name}: die Wärmepumpe folgt der OpenTherm-Box nicht",
+      "description": "Die Wärmepumpe heizt seit über einer Stunde, obwohl die Box keine Wärme anfordert. Wahrscheinlich läuft sie nach ihrer eigenen Heizkurve (in der App der Wärmepumpe eingestellt) statt über OpenTherm, und Roost steuert sie nicht. Stellen Sie sie in der App wieder auf OpenTherm. Dieser Hinweis lässt sich in Roosts OpenTherm-Einstellungen abschalten."
     }
   },
   "services": {
@@ -955,6 +978,24 @@
       "description": "Abwesenheit beenden: die Komfortstunden zählen wieder.",
       "fields": {}
     },
+    "warm_up": {
+      "name": "Kurz wärmer",
+      "description": "Kurz wärmer (\"mir ist kalt\"): Roost heizt wie für Komfort auf diese Temperatur, so viele Stunden, auch außerhalb der Komfortzeiten (und Abwesend endet). Mit OpenTherm folgt der Vorlauf weiter dem Boden.",
+      "fields": {
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Standard: Komfort + 1 °C."
+        },
+        "hours": {
+          "name": "Stunden"
+        }
+      }
+    },
+    "warm_up_end": {
+      "name": "Wärmer beenden",
+      "description": "Zurück zum eingestellten Komfort.",
+      "fields": {}
+    },
     "set_settings": {
       "name": "Temperaturen und Komfortstunden einstellen",
       "description": "Roosts eigene Einstellungen (nicht das Thermostat), wie unter Konfigurieren → Komfort; die geänderte gewinnt, die anderen folgen.",
@@ -973,6 +1014,10 @@
         },
         "lowest_setpoint": {
           "name": "Niedrigster Sollwert"
+        },
+        "max_above_room": {
+          "name": "Sollwert höchstens über dem Raum",
+          "description": "Nur bei Thermostatsteuerung: der Sollwert höchstens so viel über dem Raum."
         },
         "day_from": {
           "name": "Komfortstunden ab"
@@ -1007,6 +1052,10 @@
           "name": "Starts pro 24 h",
           "description": "OpenTherm: höchstens so viele Starts (0 = keine Grenze)."
         },
+        "ot_max_dt": {
+          "name": "Größtes ΔT Vorlauf–Rücklauf",
+          "description": "OpenTherm: der Vorlauf höchstens so viele K über dem Rücklauf (0 = keine Grenze)."
+        },
         "ot_quiet_from": {
           "name": "Ruhe ab",
           "description": "OpenTherm: Beginn der Ruhezeit (Stunde)."
@@ -1026,6 +1075,10 @@
         "ot_quiet": {
           "name": "Ruhezeit",
           "description": "Ruhezeit (OpenTherm): an oder aus."
+        },
+        "ot_warn_not_following": {
+          "name": "Hinweis bei Nichtfolgen",
+          "description": "Ein Hinweis, wenn die Wärmepumpe ohne Anforderung der Box heizt (nicht über OpenTherm)."
         }
       }
     },

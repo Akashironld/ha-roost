@@ -55,6 +55,14 @@ UPSET_KW = (0.3, 1.5)    # kW: heat below the first (a defrost), or more than th
 SETTLE_S = 900           # after such an upset, this long before the heat and flow count again
 WINDUP = 1.0             # °C: the flow asked is this far from the flow made: the unit has not caught up, trim no further
 DEFAULT_K, DEFAULT_N = 0.3, 1.1     # floor heating, ~2.8 kW at 10 °C flow above the room (author's P80, 20-11)
+MAX_DT = 5.0             # K: the flow asked at most this far above the return (0 = no limit). 18-12-2026 17:29: comfort
+                         # up 0.4 K, the plan 6.6 kW, its flow 40 °C (the limit); the unit made 10.7 kW at ~9 K over a
+                         # floor that holds ~2 K at 3.4 kW. The return is the floor's own temperature: asked at most
+                         # MAX_DT above it, the flow climbs with the floor instead of jumping to the limit
+MCP_RATE = 0.05          # share per tick the heat per K of the water (kW/K = mass flow × c) moves towards what is measured
+MCP_LIMITS = (0.3, 5.0)  # kW/K: 0.26-4.3 m³/h; outside: a reading in transit (a start, a defrost), not the water
+MCP_DEFAULT = 1.15       # kW/K until measured: ~1.0 m³/h, the lowest a P80 ran (18-12-2026); low = a larger ΔT allowed
+MCP_MIN_DT = 2.0         # K: flow - return at least this to learn from (sensors in 0.1 K: ±5 % at 2 K)
 
 
 @dataclass
@@ -67,6 +75,7 @@ class OTSettings:
     min_off_s: float = MIN_OFF_S     # the master's minimum off time (read from it when known)
     k: float = DEFAULT_K
     n: float = DEFAULT_N
+    max_dt: float = MAX_DT           # K: flow at most this above the return (0: no limit)
 
 
 @dataclass
@@ -74,6 +83,8 @@ class OTMemory:
     level: float = 0.0               # the level steered now (kW, 0 = off)
     flow: float = 0.0                # the flow asked now (0 = no demand); in shadow mode: what would be asked
     last_write: float | None = None
+    ran_at: float | None = None             # the unit was last seen running while asked on ...
+    ran_since: float | None = None          # ... and since when, this run
     level_hour: int | None = None    # the hour (epoch h) the level last went on or off
     on_since: float | None = None
     trim: float = 0.0
@@ -83,6 +94,7 @@ class OTMemory:
     ok_at: float | None = None       # last round with a plan and a room reading
     low_at: float | None = None      # lowest level: when the flow last moved with the unit's own flow
     upset_at: float | None = None    # last defrost or speed-up of its own (UPSET_KW)
+    mcp: float | None = None         # kW/K: the heat the water carries per K between flow and return (measured)
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -122,14 +134,21 @@ def _round(v: float, step: float) -> float:
     return round(round(v / step) * step, 2)
 
 
+RUN_GAP_S = 900          # not seen running this long while asked on: it has to start (again); a defrost is shorter
+HOLD_AFTER_S = 900       # a run this old holds its flow through a defrost; before it, little heat is just the start
+REST_GRACE_S = 600       # asked on this long with the CH bit still off: the unit rests, it is not starting
+
+
 def decide(now: float, planned: float | None, room: float | None, hard_min: float, mem: OTMemory, cs: OTSettings,
            active: bool, measured_kw: float | None = None, measured_flow: float | None = None, running: bool = False,
            pump_max_flow: float | None = None, paused_min: float | None = None,
-           next_level: float | None = None) -> OTDecision:
+           next_level: float | None = None, return_temp: float | None = None, start_now: bool = False,
+           resting: bool = False) -> OTDecision:
     """What to ask the master now. planned: the plan's heat output for this hour (kW) or None (no plan).
     measured_kw / measured_flow / running: what the unit does now. pump_max_flow: the highest flow the unit accepts
     (OpenTherm ID 49). paused_min: changed by hand, minutes left. next_level: the plan's level for the next hour (None:
-    not known, or off for a reason that must act now, as an open window). Updates mem (also in shadow mode, as if sent)."""
+    not known, or off for a reason that must act now, as an open window). return_temp: the water coming back from the
+    house now (None: not known, or hot water: then no ΔT limit). Updates mem (also in shadow mode, as if sent)."""
     hour = int(now // 3600)
     if paused_min is not None:
         return OTDecision(mem.flow, mem.level, False, Reason("paused", {"min": round(paused_min)}))
@@ -147,9 +166,15 @@ def decide(now: float, planned: float | None, room: float | None, hard_min: floa
         level, why = cs.q_min, Reason("urgent")            # below the hard minimum: heat, whatever the plan says
     on, want_on = mem.level > 0, level > 0
     if on != want_on:
-        urgent = want_on and cold
+        # start_now: "warm up" by hand: the heat now, not at the turn of the hour (18-12-2026: pressed at 20:56,
+        # nothing until 21:00, so it seemed to do nothing)
+        urgent = want_on and (cold or start_now)
         if not on and not urgent and mem.level_hour == hour:
             level, why = 0.0, Reason("ot_wait_hour")
+        elif on and resting and (mem.on_since is None or now - mem.on_since >= REST_GRACE_S):
+            pass        # asked on, but the unit rests (its own wait after a stop): a stop costs nothing, no minimum run
+                        # or waiting for the hour (18-12-2026 21:15-21:45: 29.5 °C asked while the pump rested). Not
+                        # in the first minutes after asking on: a unit needs those to start (its CH bit lags)
         elif on and mem.on_since is not None and now - mem.on_since < cs.min_run_s:
             mins = (cs.min_run_s - (now - mem.on_since)) / 60
             level, why = cs.q_min, Reason("min_run", {"min": round(mins)})
@@ -162,13 +187,30 @@ def decide(now: float, planned: float | None, room: float | None, hard_min: floa
         elif on and mem.level_hour == hour and room >= hard_min:
             level, why = cs.q_min, Reason("ot_wait_hour")
         elif urgent:
-            why = Reason("urgent")
+            why = Reason("urgent") if cold else why
     if (level > 0) != on:
         mem.level_hour = hour
         mem.on_since = now if level > 0 else None
         mem.trim, mem.trim_at = 0.0, None
     elif level > 0 and abs(level - mem.level) > 1e-6:
         mem.trim, mem.trim_at = 0.0, None
+    # Has the unit started? Until it runs the ΔT limit would keep it off: 21-12-2026 23:01 a cold floor (return 17) made
+    # the request 21.5 °C and the Weheat stood still, while every start before it was asked 28 °C or more and came
+    # within minutes. So the usual flow until it runs, the limit from then on
+    if level <= 0:
+        mem.ran_at = mem.ran_since = None
+    elif running:
+        if mem.ran_at is None or mem.ran_since is None or now - mem.ran_at > RUN_GAP_S:
+            mem.ran_since = now
+        mem.ran_at = now
+    starting = level > 0 and (mem.ran_at is None or now - mem.ran_at > RUN_GAP_S)
+    held = mem.ran_since is not None and now - mem.ran_since >= HOLD_AFTER_S
+    # the ΔT limit: the flow at most max_dt above the return, or the ΔT the level itself needs at the water's measured
+    # mass flow when that is more (frost: the plan's level is what holds the room, opentherm never starves it); none
+    # when the room is below its hard minimum
+    dt_cap = None
+    if cs.max_dt > 0 and return_temp is not None and not cold:
+        dt_cap = return_temp + max(cs.max_dt, level / (mem.mcp or MCP_DEFAULT) if level > 0 else 0.0)
     k = cs.k * mem.k_factor
     if level > 0 and running and measured_kw is not None and (measured_kw < UPSET_KW[0] or (
             measured_kw > max(level, cs.q_min) + UPSET_KW[1] and measured_flow is not None and mem.flow > 0
@@ -178,6 +220,12 @@ def decide(now: float, planned: float | None, room: float | None, hard_min: floa
         # pushed the flow up). More heat at the flow asked is the emitter's k being off: that is learned
         mem.upset_at = now
     settled = mem.upset_at is None or now - mem.upset_at >= SETTLE_S
+    if running and settled and measured_kw is not None and measured_flow is not None and return_temp is not None \
+            and mem.on_since is not None and now - mem.on_since >= TRIM_AFTER_S and measured_flow - return_temp >= MCP_MIN_DT:
+        # the heat the water carries per K (its mass flow): how much heat a ΔT of max_dt lets through (planner's cap)
+        m = measured_kw / (measured_flow - return_temp)
+        if MCP_LIMITS[0] <= m <= MCP_LIMITS[1]:
+            mem.mcp = round(m if mem.mcp is None else mem.mcp + MCP_RATE * (m - mem.mcp), 3)
     if level > 0 and running and settled and measured_kw is not None and measured_flow is not None \
             and mem.on_since is not None and now - mem.on_since >= TRIM_AFTER_S and measured_flow > room + 1:
         # what the emitter really gives: k moves slowly towards it
@@ -188,7 +236,7 @@ def decide(now: float, planned: float | None, room: float | None, hard_min: floa
             err = measured_kw - level
             # anti-windup: no further up while the unit has not reached the flow asked (or down while it is above it);
             # a gap that keeps growing makes it speed up on its own after ~20 min
-            up_ok = mem.flow <= measured_flow + WINDUP
+            up_ok = mem.flow <= measured_flow + WINDUP and (dt_cap is None or mem.flow < dt_cap - cs.step / 2)
             down_ok = mem.flow >= measured_flow - WINDUP
             if err < -TRIM_DEADBAND and up_ok:
                 mem.trim = min(TRIM_MAX, mem.trim + cs.step)
@@ -208,7 +256,26 @@ def decide(now: float, planned: float | None, room: float | None, hard_min: floa
                                level, measured_kw, measured_flow, settled, mem, cs)
         else:
             floor = flow_for(cs.q_min, room, k, cs.n) + 1.0   # never below what its lowest output makes
-            flow = max(flow_for(level, room, k, cs.n) + mem.trim, floor)
+            if dt_cap is not None and return_temp is not None and not starting:
+                # ...in steady state. Just after a start the water is cold: that floor is ~10 K above the return (20-12-2026
+                # 21:01: 31 °C asked at a return of 20.2, ΔT limit 4). Not above the ΔT limit, but never below what the
+                # lowest output adds to the return now (so it does not stop itself); it climbs with the return
+                low = max(dt_cap, return_temp + cs.q_min / (mem.mcp or MCP_DEFAULT) + 1.0)
+                if running and measured_flow is not None:
+                    low = max(low, measured_flow - GUARD)   # never below what it makes now: it starts at ~7 kW and
+                                                            # would stop itself (review 21-12-2026)
+                if not settled and mem.flow > 0 and held:
+                    low = max(low, mem.flow)    # a defrost drops the return for minutes: held, not lowered
+                floor = min(floor, low)
+            want = free = flow_for(level, room, k, cs.n) + mem.trim
+            if dt_cap is not None and want > dt_cap:
+                # not above the return + max_dt: the flow climbs as the floor warms. During and just after a defrost the
+                # return drops for minutes: held, not lowered (the unit would stop below the flow it makes)
+                cap = dt_cap if settled or mem.flow <= 0 or not held else max(dt_cap, mem.flow)
+                want = min(want, cap)
+            flow = max(want, floor)
+            if why.code == "following" and flow < free - cs.step / 2:      # really asked less because of the limit
+                why = Reason("ot_dt_limit", {"dt": round(cs.max_dt, 1)})
             if level <= cs.q_min + 1e-6 and running and measured_flow is not None and measured_flow - GUARD > flow:
                 # the start: do not stop it either, but only follow its flow up while it runs at its lowest output
                 flow = _follow_low(now, measured_flow - GUARD, level, measured_kw, measured_flow, settled, mem, cs,
@@ -244,6 +311,7 @@ def take_over(now: float, mem: OTMemory, running: bool, cs: OTSettings, flow_now
             mem.flow = _round(max(cs.min_flow, min(cs.max_flow, flow_now)), cs.step)
     else:
         mem.level, mem.flow, mem.on_since, mem.level_hour = 0.0, 0.0, None, None
+        mem.ran_at = mem.ran_since = None       # it has to start: the usual flow until it runs
 
 
 def _follow_low(now: float, want: float, level: float, measured_kw: float | None, measured_flow: float, settled: bool,

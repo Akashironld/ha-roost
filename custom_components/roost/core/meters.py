@@ -3,7 +3,7 @@ unit's runs and the defrosts it is seen making. Pure: state in, new state out.""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 from typing import Any
 
 
@@ -17,6 +17,12 @@ class Meters:
     indoor_kwh_today: float = 0.0           # the indoor unit's electricity today (in kwh_today and cost_today too)
     last_elec: float | None = None          # the unit's meter reading at the last tick (sum of its meters)
     last_indoor: float | None = None        # the indoor unit's meter reading at the last tick
+    heater_on_at: float | None = None       # the electric element was last seen on
+    indoor_at: float | None = None          # the indoor unit's meter last moved
+    heater_s: float = 0.0                   # the element today: seconds on, electricity (in indoor_kwh_today too), cost
+    heater_kwh: float = 0.0
+    heater_cost: float = 0.0
+    heater_yday: tuple[float, float, float] = (0.0, 0.0, 0.0)       # the same, yesterday
     runs: tuple[tuple[int, int | None], ...] = ()       # (start, end or None): space heating runs, the last days
     defrost_seen: dict[int, float] = field(default_factory=dict)   # hour ts -> seconds seen defrosting (last 48 h)
     defrost_tick: float | None = None
@@ -27,7 +33,9 @@ class Meters:
                 "defrost_seen": {str(k): round(v) for k, v in self.defrost_seen.items()},
                 "runs": [list(r) for r in self.runs],
                 "today": {"day": self.cost_day, "cost": round(self.cost_today, 4), "kwh": round(self.kwh_today, 3),
-                          "indoor_kwh": round(self.indoor_kwh_today, 3)}}
+                          "indoor_kwh": round(self.indoor_kwh_today, 3),
+                          "heater": [round(self.heater_s), round(self.heater_kwh, 3), round(self.heater_cost, 4)],
+                          "heater_yday": [round(x, 4) for x in self.heater_yday]}}
 
     @classmethod
     def restore(cls, data: dict) -> Meters:
@@ -38,6 +46,9 @@ class Meters:
         if today.get("day"):                # another day: the first tick closes it and starts today at zero
             m = replace(m, cost_day=today["day"], cost_today=float(today.get("cost") or 0.0),
                         kwh_today=float(today.get("kwh") or 0.0), indoor_kwh_today=float(today.get("indoor_kwh") or 0.0))
+            h, y = today.get("heater") or [0.0, 0.0, 0.0], today.get("heater_yday") or [0.0, 0.0, 0.0]
+            m = replace(m, heater_s=float(h[0]), heater_kwh=float(h[1]), heater_cost=float(h[2]),
+                        heater_yday=(float(y[0]), float(y[1]), float(y[2])))
         return m
 
 
@@ -110,6 +121,48 @@ def count_cost(m: Meters, day: str, unit_parts: list[float | None], indoor: floa
     return out
 
 
+HEATER_BASE_KW = 0.15           # the indoor unit without its element: electronics and pumps, at most
+HEATER_LATE_S = 1800            # the meter comes from the cloud: it may move this long after the element went off
+
+
+@dataclass(frozen=True)
+class HeaterTick:
+    """The electric element in one tick: the new meters, and what goes into the hour being logged."""
+    meters: Meters
+    seconds: float = 0.0
+    kwh: float = 0.0
+    cost: float = 0.0
+
+
+def track_heater(m: Meters, before: Meters, t: float, dt: float, on: bool | None, price: float | None) -> HeaterTick:
+    """After count_cost (before: the meters it was given). The element has no meter of its own: while it is on, or was
+    shortly before, what the indoor unit's meter moved beyond its electronics and pumps is the element. on None: not
+    read. Only an account of it: the electricity and its cost are in today's already, through the indoor unit's meter."""
+    if before.cost_day != m.cost_day:
+        prev = (0.0, 0.0, 0.0)
+        if before.cost_day and m.cost_day and date.fromisoformat(m.cost_day) - date.fromisoformat(before.cost_day) == timedelta(days=1):
+            prev = (before.heater_s, before.heater_kwh, before.heater_cost)
+        m = replace(m, heater_yday=prev, heater_s=0.0, heater_kwh=0.0, heater_cost=0.0)
+    secs = dt if on else 0.0
+    if on:
+        m = replace(m, heater_on_at=t, heater_s=m.heater_s + secs)
+    kwh = cost = 0.0
+    if m.last_indoor is not None and m.last_indoor != before.last_indoor:
+        d = m.last_indoor - before.last_indoor if before.last_indoor is not None else 0.0
+        if 0 < d < 5 and m.heater_on_at is not None and t - m.heater_on_at <= HEATER_LATE_S and m.indoor_at is not None:
+            kwh = max(0.0, d - HEATER_BASE_KW * (t - m.indoor_at) / 3600)
+            cost = kwh * (price or 0.0)
+        m = replace(m, indoor_at=t, heater_kwh=m.heater_kwh + kwh, heater_cost=m.heater_cost + cost)
+    return HeaterTick(m, secs, kwh, cost)
+
+
+def heater_view(m: Meters, on: bool | None) -> dict:
+    """The element for the card and automations: now, today and yesterday."""
+    return {"on": on, "today_min": round(m.heater_s / 60), "today_kwh": round(m.heater_kwh, 2), "today_cost": round(m.heater_cost, 2),
+            "yesterday_min": round(m.heater_yday[0] / 60), "yesterday_kwh": round(m.heater_yday[1], 2),
+            "yesterday_cost": round(m.heater_yday[2], 2)}
+
+
 def _count_indoor(m: Meters, v: float | None, price: float | None) -> Meters:
     """The indoor unit's own meter (pumps, control): outside the unit's total, so counted on its own, into today's
     electricity and cost only. The hour log keeps the unit's heating electricity, as the plan counts it."""
@@ -160,6 +213,12 @@ def run_stats(runs: tuple[tuple[int, int | None], ...], t: float, tz: tzinfo) ->
         out[key] = {"starts": len(mine), "minutes": round(sum(mins) / len(mins)) if mins else None}
     out["heating"] = bool(runs and runs[-1][1] is None)
     return out
+
+
+def starts_ago(runs: tuple[tuple[int, int | None], ...], t: float) -> tuple[float, ...]:
+    """The starts of the last 24 hours, in hours before the start of the hour now (for the plan's limit on starts)."""
+    hour0 = t // 3600 * 3600
+    return tuple((hour0 - r[0]) / 3600 for r in runs if t - 86400 < r[0] <= t)
 
 
 def track_defrost(m: Meters, t: float, defrosting: bool) -> Meters:

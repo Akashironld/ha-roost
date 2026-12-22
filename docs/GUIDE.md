@@ -117,6 +117,10 @@ Assistant; you check it. Every setting can be changed later (section [10](#10-al
 Click **Submit**: **Weheat's login page** opens. Log in with your Weheat account and allow it; you come back to the
 next screen. Nothing else to fill in — see [The Weheat login](#the-weheat-login).
 
+If the phone app does not bring you back to the next screen after the login, add Roost once more: the setup then goes
+on without the login page, and Home Assistant asks for the login afterwards (**Re-authenticate** at Roost on the
+integration page). If the app loses that screen too, open it again there; or do the setup in a browser on a computer.
+
 ### Screen 2 — The house
 
 | Field | What to fill in |
@@ -231,6 +235,20 @@ a thermostat is chosen afterwards, under *Configure → Steering* (section [7](#
 
 ## 5. Add the card
 
+**Two designs.** The card comes in a *classic* and a *new* design, with the same figures and settings. Choose the
+standard in the card's visual editor (new is the default, except in an older browser that cannot draw it, such as a tablet on iOS before 16.2; `design: classic` for the other). In the card itself anyone can switch on
+their own phone or tablet: classic under the sliders icon, new under *Comfort*, at the bottom. That choice stays on that
+device until the card's own setting changes. The new design has four tabs:
+
+- **Now**: one sentence on what the heat pump does and until when, with the reason; the house with the heat it holds
+  (the bar runs from your lowest to your highest temperature); buttons for *warmer* (1, 2 or 4 hours), *pause* and
+  *away* (also until a date); the hours ahead in one graph. Slide over the graph, or tap a step, to see that hour.
+- **Look back**: 24 hours, 2 or 7 days; the full graph, the log, the hours per day and the report are folded below.
+- **Energy**: a bar per hour, day, week or month (tap one); the table with CSV, the saving and the heating curve below.
+- **Comfort**: drag the three temperatures and the ends of the comfort periods; all other settings below.
+
+The rest of this chapter describes the classic design.
+
 **Edit dashboard → + Add card → search "Roost"**. The card shows:
 
 - **Header**: what Roost is doing now and why (e.g. *expensive hour (46 ct): living off the heat in the floor*), and
@@ -335,7 +353,7 @@ Roost keeps a week of hours and 60 days of day numbers for this; the history sta
 Options (also in the visual editor): `compact: true` (header, status line and tiles, for a wall tablet), `show_status`,
 `show_tiles`, `show_chart`, `show_pumps` (the heat pump's runs), `show_curve`, `show_footer`, `view: table`, `view: curve`, `view: history` or `view: energy` (open in the table, the curve, the look back or the energy tab — e.g. a
 second card on an analysis page),
-`history: false` (no look back switch), `language` (`en`, `nl`, `de`, `fr`), `time_format` (`24`, `12`), `title`.
+`design: classic` (the classic design), `history: false` (no look back switch; the new design then has no tabs), `language` (`en`, `nl`, `de`, `fr`), `time_format` (`24`, `12`), `title`.
 
 ```yaml
 type: custom:roost-card
@@ -361,6 +379,11 @@ columns that matter most, a wide card all of them.
 | Heating hours | Hours with heating |
 | Own sun | Solar the heat pump used, and from the battery. Own sun counts at the export price |
 | Cost | Total, split in the details per part: heating, hot water, indoor unit, standby |
+
+**The electric element.** The indoor unit's electric element is on that unit's own meter, so its electricity is in *indoor
+unit* and in today's cost. Tap the heat pump on the card to see when it is on and what it used today and yesterday (an
+estimate: what the meter moved beyond the pumps while the element was on). With thermostat steering, an element that
+comes on after Roost raised the setpoint lowers that day's saving; a smaller *Setpoint at most this above the room* helps.
 
 The details also show the status of an hour (heating, hot water, defrosting, idle; ❄ marks a defrost), the degree days
 and the electricity per degree day against the period before. The **CSV** button saves the rows for a spreadsheet. An
@@ -431,6 +454,11 @@ after more heating hours, or only when the heating season starts. A setting that
 time: the heat pump does not follow the thermostat (it heats on its own heating curve: its log says so, or it does not
 answer a change in the requested water temperature), or Roost cannot set the thermostat (a `climate` entity without a
 target temperature, such as a read-only helper).
+
+An entity can also take a temperature and do nothing with it (a template that only shows the thermostat). Home Assistant
+cannot tell, so Roost watches the heat pump: when it writes a setpoint twice and the setpoint the heat pump reports does
+not move within half an hour, you get a notice and Roost no longer counts as ready to steer. This only shows once Roost
+steers; in shadow mode it writes nothing.
 
 - **Settings → Devices & services → Roost → Configure → Mode.** It shows what the nightly self-check says, point by
   point (✅ or ⏳), with *Expected:* when it thinks it will be ready and *Checked on:* the last week or, in mild weather,
@@ -667,8 +695,10 @@ that has not set this up yet gets the blocks opened and ticked from the Energy d
 | Steering | *Thermostat* (Roost sets a room temperature) or *OpenTherm* (Roost asks for a flow temperature) |
 | OpenTherm box | Pick the box as a **device**. Roost finds its entities on it and lists what it found |
 | Pick by hand (folded) | Another box, or to correct what was found: flow setpoint (`number`), state of the box (`sensor`), control mode (`select`) — these three are required over OpenTherm — and optional: highest flow the heat pump accepts, communication error, minimum on / off time, lowest / highest flow on the box, whether the fallback curve follows Roost, flow temperature, heating active, hot water active |
-| At most this many starts per 24 hours | 0 = no limit (a start then still counts its cost, see below) |
+| At most this many starts per 24 hours | Counted over any 24 hours, the starts already made too. Once the limit is reached the heat pump runs on or waits, unless the room gets clearly too cold. 0 = no limit (a start then still counts its cost, see below) |
 | Cost of a start | €0.05: what a start is worth avoiding beyond its electricity (wear, and the hour the heat pump rests after a stop). Roost only stops and starts again when that pays more |
+| Flow at most this far above the return | 5 K: once the heat pump runs, the flow Roost asks stays within this of the water coming back, so it runs calm; 0 = off. A box with its own *Max Delta T* (THRM ONE 1.10) keeps the same value |
+| Notice when the heat pump does not follow the box | On: a notice when the heat pump heats for an hour while the box asks nothing (it then runs on its own heating curve) |
 | Lowest flow / Highest flow (folded away when the box keeps its own limits) | Never above what the heat pump accepts (Weheat: 40 °C) |
 | Quiet hours | On/off, from, until and the highest output in those hours: against the noise of the outdoor unit at night |
 | Advanced | Starting values Roost replaces with what it measures (lowest steady heat output, extra electricity per start) and the texts of the box's states (state value for *steered by Home Assistant*, the control mode options for Home Assistant and for the fallback curve) |
@@ -724,6 +754,8 @@ Switched off by default (enable them on the device page under *+ disabled entiti
 | `roost.resume` | — | End a pause and plan again |
 | `roost.away` | `until` or `days`, `minimum` (default 16) | Nobody home: only the minimum, no comfort hours; warm again in time |
 | `roost.home` | — | End away |
+| `roost.warm_up` | `temperature` (15–25 °C), `hours` (default 2) | Warmer for a while, then the usual comfort again. Also the button *Warm up for 2 hours* and *warmer* on the card |
+| `roost.warm_up_end` | — | End it earlier |
 | `roost.set_settings` | any of `comfort`, `day_min`, `night_min` (eco), `store_max` (may warm up to), `lowest_setpoint`, `day_from`, `day_to`, `weekly_comfort` (on/off), `comfort_schedule` (per weekday, e.g. `monday: "07:00-09:00, 17:30-22:00"`) | Roost's own temperatures, comfort hours and weekly periods (as in *Configure → Comfort*, not the thermostat); the one changed wins, the others follow. Also in the card: mode menu → ⚙ Settings |
 | `roost.import_history` | `days` (default 365) | Read the heat pump's history from Weheat again and learn |
 | `roost.explain_saving` | `day`: `yesterday` (default), `next_24h` or a date of the last week (`2026-10-19`) | Returns where the saving comes from, per hour against the steady thermostat, plus the plan changes and why (*Developer tools → Actions*, tick *return response*). The same as in the report |

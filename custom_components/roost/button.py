@@ -1,4 +1,4 @@
-"""Buttons: learn now, import history from Weheat."""
+"""Buttons: learn now, import history from Weheat, warm up for a while (and end it)."""
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
@@ -16,7 +16,7 @@ PARALLEL_UPDATES = 0
 
 async def async_setup_entry(hass: HomeAssistant, entry: RoostConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     m = entry.runtime_data
-    async_add_entities([LearnButton(m), ImportButton(m)])
+    async_add_entities([LearnButton(m), ImportButton(m), WarmUpButton(m), WarmUpEndButton(m)])
 
 
 class LearnButton(RoostEntity, ButtonEntity):
@@ -37,3 +37,22 @@ class ImportButton(RoostEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         self.mgr.spawn(self.mgr.wh.async_import(WEHEAT_IMPORT_DAYS), "weheat import")
+
+
+class WarmUpButton(RoostEntity, ButtonEntity):
+    """Warmer for a while ("I'm cold"): comfort + 1 °C for 2 hours (the service roost.warm_up takes a temperature and
+    hours)."""
+
+    def __init__(self, mgr) -> None:
+        super().__init__(mgr, "warm_up")
+
+    async def async_press(self) -> None:
+        await self.mgr.care.async_warm_up(None, 2.0)
+
+
+class WarmUpEndButton(RoostEntity, ButtonEntity):
+    def __init__(self, mgr) -> None:
+        super().__init__(mgr, "warm_up_end")
+
+    async def async_press(self) -> None:
+        await self.mgr.care.async_warm_up_end()

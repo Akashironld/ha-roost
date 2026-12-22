@@ -27,6 +27,7 @@ predicts the last days at least as well as the previous one.
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Callable
 
@@ -134,6 +135,26 @@ def inside(p: dict) -> dict:
     """Starting values moved into BOUNDS: outside them every fit costs the same (1e12), nothing gets learned and the
     house stays on its start (the building register gives H above the bound for a large old house)."""
     return {**p, **{k: min(max(p[k], BOUNDS[k][0]), BOUNDS[k][1]) for k in PARAMS if k in p}}
+
+
+def out_of_range(p: dict) -> str:
+    """The values outside BOUNDS, for a reason someone can act on ("H 1.31 (0.04 to 1.2)"); "" when there are none."""
+    return ", ".join(f"{k} {p[k]:.3g} ({BOUNDS[k][0]:g} to {BOUNDS[k][1]:g})" for k in PARAMS
+                     if not BOUNDS[k][0] <= p[k] <= BOUNDS[k][1])
+
+
+def missing_hours(idx: dict[int, HourRow], days: list[int]) -> str:
+    """Which hours (UTC) keep each of these days from being replayed; "" when a day is complete. A day needs its own 24
+    hours and the first one after it."""
+    out = []
+    for d in days:
+        gone = [h for h in range(25) if d * 86400 + h * 3600 not in idx]
+        if not gone:
+            return ""
+        t = time.gmtime(d * 86400)
+        hours = ", ".join("24:00" if h == 24 else f"{h:02d}:00" for h in gone[:3]) + (f" and {len(gone) - 3} more" if len(gone) > 3 else "")
+        out.append(f"{t.tm_mday:02d}-{t.tm_mon:02d} without {hours}")
+    return "; ".join(out)
 
 
 def replay(p: dict, idx: dict[int, HourRow], days: list[int], extra: Callable[[int], float] | None = None,
@@ -428,7 +449,12 @@ def learn(rows: list[HourRow], previous: HouseModel, eff: Callable[[int, float, 
         if e:
             scores[name] = e
     if not scores:
-        return LearnResult(previous, False, "no test data")
+        gaps = missing_hours(ix_new, test)
+        if gaps:
+            return LearnResult(previous, False, f"the last {TEST_DAYS} days have hours missing, so no model can be checked on them "
+                               f"(UTC): {gaps}. An hour needs the room temperature, the heat pump's heat meter and the weather")
+        bad = "; ".join(f"{n}: {out_of_range(q)}" for n, q, *_ in options if out_of_range(q))
+        return LearnResult(previous, False, f"values out of range ({bad})" if bad else "no model could be checked on the last days")
     if "default" in scores and len(scores) > 1 and not default_may_replace(ix_new, previous, test):
         del scores["default"]
     if dropped and "previous" in scores and len(scores) > 1:
@@ -472,4 +498,7 @@ def learn(rows: list[HourRow], previous: HouseModel, eff: Callable[[int, float, 
         shown = errors(previous.params(), idx_for(previous.sun_facade, previous.sun_vertical), days[-SHOWN_DAYS:],
                        extra_for(previous.profile)) or shown
     keep = HouseModel.from_dict({**keep.as_dict(), "error_t": round(shown[0], 3), "error_balance": round(shown[1], 3)})
-    return LearnResult(keep, False, f"{choice} model predicts the last days better: kept", rounded)
+    # the fit itself failed: say so, "predicts better" would suggest there was something to compare
+    bad = out_of_range(candidate)
+    return LearnResult(keep, False, f"{choice} model kept: the new fit ran out of range ({bad})" if bad else
+                       f"{choice} model predicts the last days better: kept", rounded)

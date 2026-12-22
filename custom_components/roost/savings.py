@@ -54,6 +54,10 @@ complete local day; UTC timestamps distinguish the repeated hour when daylight s
     actual = sum(metered)
     simulated = breakdown.get("kwh", 0)
     valid_simulation = number(simulated) and simulated >= 0
+    # the entries hold the heat pump's own meter; the replay also counts the indoor unit's pumps (another meter)
+    indoor = breakdown.get("indoor_kwh")
+    if valid_simulation and number(indoor):
+        simulated = round(max(0.0, simulated - indoor), 3)
     limit = max(ENERGY_ABS_KWH, ENERGY_REL * actual)
     if len(metered) != len(entries) or not entries:
         reasons.append("missing_measurements")

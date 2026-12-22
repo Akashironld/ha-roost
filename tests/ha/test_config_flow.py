@@ -1,6 +1,8 @@
 """The setup screens: by subject, with the regulation folded away, and the options menu."""
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -118,6 +120,38 @@ async def test_setup_logs_in_with_the_weheat_account(hass: HomeAssistant, weheat
                                                                        "import_weheat_history": False})
     assert r["type"] is FlowResultType.EXTERNAL_STEP
     assert r["url"].startswith("https://auth.example/authorize") and "client_id=weheat-client" in r["url"]
+
+
+async def test_setup_again_after_the_app_came_back_without_its_dialog(hass: HomeAssistant, weheat: str, current_request_with_host) -> None:
+    """The phone app reloads when Weheat's login page sends it back, so the setup dialog is gone while its flow still
+    waits (#12). Adding Roost again must work: the lost attempt is dropped and the setup goes on without the login page;
+    Home Assistant asks for the login afterwards."""
+    _weheat_registration(hass)
+    first = {"name": "Roost", "heat_pump": weheat, "thermostat": THERMOSTAT, "import_weheat_history": False}
+    lost = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    lost = await hass.config_entries.flow.async_configure(lost["flow_id"], first)
+    assert lost["type"] is FlowResultType.EXTERNAL_STEP
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], first)
+    assert r["type"] is FlowResultType.FORM and r["step_id"] == "house"
+    assert [f["flow_id"] for f in hass.config_entries.flow.async_progress_by_handler(DOMAIN)] == [r["flow_id"]]
+
+
+async def test_a_login_from_the_app_can_be_finished_later(hass: HomeAssistant, entry, current_request_with_host) -> None:
+    """The login after the setup (reauth) survives the app's reload: its flow stays listed and goes on when opened."""
+    _weheat_registration(hass)
+    r = await entry.start_reauth_flow(hass)
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"state": {"flow_id": r["flow_id"], "redirect_uri": "https://ha/cb"},
+                                                                       "code": "abc"})       # Weheat's page came back
+    assert r["type"] is FlowResultType.EXTERNAL_STEP_DONE
+    assert r["flow_id"] in [f["flow_id"] for f in hass.config_entries.flow.async_progress_by_handler(DOMAIN)]
+    token = {"access_token": "new", "refresh_token": "r", "expires_in": 3600, "token_type": "Bearer"}
+    with patch.object(config_entry_oauth2_flow.LocalOAuth2Implementation, "async_resolve_external_data", return_value=token), \
+            patch("custom_components.roost.config_flow._sees_pump", return_value=True):
+        r = await hass.config_entries.flow.async_configure(r["flow_id"])
+    assert r["type"] is FlowResultType.ABORT and r["reason"] == "reauth_successful"
+    assert entry.data["token"]["access_token"] == "new"
 
 
 async def test_reauth_logs_in_again(hass: HomeAssistant, entry, current_request_with_host) -> None:

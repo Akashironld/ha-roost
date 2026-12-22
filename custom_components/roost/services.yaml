@@ -30,6 +30,24 @@ away:
           step: 0.5
           unit_of_measurement: "°C"
 home:
+warm_up:
+  fields:
+    temperature:
+      selector:
+        number:
+          min: 15
+          max: 25
+          step: 0.5
+          unit_of_measurement: "°C"
+    hours:
+      default: 2
+      selector:
+        number:
+          min: 0.5
+          max: 12
+          step: 0.5
+          unit_of_measurement: h
+warm_up_end:
 set_settings:
   fields:
     control:
@@ -57,6 +75,16 @@ set_settings:
         number:
           min: 0
           max: 24
+    ot_max_dt:
+      selector:
+        number:
+          min: 0
+          max: 15
+          step: 0.5
+          unit_of_measurement: K
+    ot_warn_not_following:
+      selector:
+        boolean:
     ot_quiet:
       selector:
         boolean:
@@ -113,6 +141,13 @@ set_settings:
         number:
           min: 5
           max: 25
+          step: 0.5
+          unit_of_measurement: "°C"
+    max_above_room:
+      selector:
+        number:
+          min: 0.5
+          max: 3
           step: 0.5
           unit_of_measurement: "°C"
     day_from:

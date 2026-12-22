@@ -14,7 +14,7 @@
 # The built .bin contains them too: do not share it.
 
 substitutions:
-  version: "1.9.0"
+  version: "1.10.1"
   # Defaults at first boot; afterwards configurable on the box.
   room_sensor: sensor.living_room_temperature
   curve_sensor: sensor.roost_heating_curve_advice

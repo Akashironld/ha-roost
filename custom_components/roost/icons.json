@@ -64,6 +64,12 @@
       },
       "import_history": {
         "default": "mdi:cloud-download-outline"
+      },
+      "warm_up": {
+        "default": "mdi:radiator"
+      },
+      "warm_up_end": {
+        "default": "mdi:radiator-off"
       }
     },
     "select": {

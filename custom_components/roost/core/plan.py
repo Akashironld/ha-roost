@@ -113,7 +113,7 @@ def hours_ahead(base: int, t: float, prices: list, tariff: list[float], weather:
                 local: Callable[[int], datetime], dhw_share: Callable[[int, int], float], dhw_top: float | None,
                 dhw_now: bool, unit_air: float | None, bias: float, outdoor: Callable[[], float | None], sun: Callable[[int, tuple], float],
                 weekly: bool, is_day: Callable[[datetime], bool], corr_kw: float, corr_slow: float,
-                away: Callable[[int], bool]) -> list[planner.HourIn]:
+                away: Callable[[int], bool], warm: Callable[[int], float | None] = lambda ts: None) -> list[planner.HourIn]:
     """The planner's hours from now (base: the start of this UTC hour, t: now): weather (the forecast, else the
     unit's outdoor reading for this hour, read only then), sun on the house, prices, comfort per hour (or per quarter with weekly
     periods), hot water, the defrost anomaly and the correction. [] when there is no weather at all."""
@@ -151,10 +151,14 @@ def hours_ahead(base: int, t: float, prices: list, tariff: list[float], weather:
         if weekly:
             mask = cast(tuple[bool, bool, bool, bool],       # the four quarter-hours
                         tuple(is_day(local(base + i * 3600 + q * 900)) for q in range(4)))
+        # "warm up" by hand: a comfort hour at that temperature, at home (this hour too when it ends within it)
+        w = warm(max(base + i * 3600, int(t)))
         out.append(planner.HourIn(t_out=wx[0], wind=wx[2] if wx[2] is not None else 3.5, rad=rad,
-                                  p_grid=p.p_grid, p_own=p.p_own, own_kw=p.own_kw, day=any(mask) if mask else is_day(loc),
-                                  comfort_mask=mask, hour=loc.hour, dhw=dhw, rh=om.humidity(wx), t_adj=adj[i],
-                                  extra_kw=check.fade(corr_kw, i) + corr_slow, away=away(base + i * 3600),
+                                  p_grid=p.p_grid, p_own=p.p_own, own_kw=p.own_kw,
+                                  day=True if w is not None else (any(mask) if mask else is_day(loc)),
+                                  comfort_mask=None if w is not None else mask, hour=loc.hour, dhw=dhw, rh=om.humidity(wx),
+                                  t_adj=adj[i], extra_kw=check.fade(corr_kw, i) + corr_slow,
+                                  away=False if w is not None else away(base + i * 3600), warm=w,
                                   p_imp=tariff[i] if i < len(tariff) else None))
     return out
 

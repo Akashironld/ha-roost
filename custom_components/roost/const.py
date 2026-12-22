@@ -87,6 +87,11 @@ CONF_OT_MIN_RUN = "ot_min_run_time"     # optional number on the master: its min
 CONF_OT_MIN_OFF = "ot_min_off_time"     # optional number on the master: its minimum off time (min)
 CONF_OT_FOLLOW = "ot_follow_curve"      # optional switch on the master: its fallback curve follows Roost's advice
 CONF_OT_FLOW_TEMP = "ot_flow_temperature"  # optional sensor: the flow the master reads now (OpenTherm ID 25)
+CONF_OT_RETURN_TEMP = "ot_return_temperature"  # optional sensor: the return the master reads now (OpenTherm ID 28)
+CONF_OT_MAX_DT = "ot_max_dt"            # K: the flow asked at most this far above the return (0: no limit)
+CONF_OT_MAX_DT_NUM = "ot_max_dt_number"  # the box's own (THRM ONE 1.10.0+): it owns the value when it has one
+CONF_OT_DEMAND = "ot_heat_demand"       # the box's heat demand to the unit (binary_sensor)
+CONF_OT_WARN_UNFOLLOWED = "ot_warn_not_following"   # a notice when the unit heats without the box asking
 CONF_OT_CH_ACTIVE = "ot_heating_active"    # optional binary_sensor: the unit heats the house now (ID 0, CH)
 CONF_OT_DHW_ACTIVE = "ot_hot_water_active"  # optional binary_sensor: the unit makes hot water now (ID 0, DHW)
 CONF_OT_MAX_STARTS = "ot_max_starts"    # at most this many starts in 24 hours (0: no limit)
@@ -100,9 +105,11 @@ OT_ENTITY_SUFFIX = {CONF_OT_FLOW: ("number", "_flow_setpoint"), CONF_OT_STATE: (
                     CONF_OT_MODE: ("select", "_control_mode"), CONF_OT_MAX: ("sensor", "_max_flow_limit_heat_pump"),
                     CONF_OT_COMM: ("binary_sensor", "_communication_error"), CONF_OT_MIN_RUN: ("number", "_min_run_time"),
                     CONF_OT_MIN_OFF: ("number", "_min_off_time"), CONF_OT_FOLLOW: ("switch", "_follow_roost_curve"),
-                    CONF_OT_FLOW_TEMP: ("sensor", "_flow_temperature"), CONF_OT_CH_ACTIVE: ("binary_sensor", "_heating_active"),
+                    CONF_OT_FLOW_TEMP: ("sensor", "_flow_temperature"), CONF_OT_RETURN_TEMP: ("sensor", "_return_temperature"),
+                    CONF_OT_CH_ACTIVE: ("binary_sensor", "_heating_active"),
                     CONF_OT_DHW_ACTIVE: ("binary_sensor", "_hot_water_active"), CONF_OT_MIN_FLOW_NUM: ("number", "_min_flow"),
-                    CONF_OT_MAX_FLOW_NUM: ("number", "_max_flow")}
+                    CONF_OT_MAX_FLOW_NUM: ("number", "_max_flow"), CONF_OT_MAX_DT_NUM: ("number", "_max_delta_t"),
+                    CONF_OT_DEMAND: ("binary_sensor", "_heat_demand")}
 
 DEFAULTS = {
     CONF_WEEKLY_COMFORT: False,
@@ -114,6 +121,7 @@ DEFAULTS = {
     CONF_CONTROL: "thermostat", CONF_OT_STATE_OK: "home_assistant", CONF_OT_MODE_HA: "Home Assistant", CONF_OT_MODE_CURVE: "Heating curve",
     CONF_OT_Q_MIN: 2.8, CONF_OT_MIN_FLOW: 20.0, CONF_OT_MAX_FLOW: 40.0, CONF_OT_START_KWH: 0.2,
     CONF_OT_MAX_STARTS: 6, CONF_OT_START_EUR: 0.05, CONF_OT_QUIET: False, CONF_OT_QUIET_FROM: 22, CONF_OT_QUIET_TO: 7, CONF_OT_QUIET_MAX: 2.8,
+    CONF_OT_MAX_DT: 5.0, CONF_OT_WARN_UNFOLLOWED: True,
 }
 PRICE_MODES = ["sensor", "epex", "fixed"]
 EMITTER_KINDS = ["floor", "radiators", "lt_radiators", "fan_coils"]
@@ -134,6 +142,9 @@ WEHEAT = {
     # idle above ~6 °C outside, ~108 W idle below ~4 °C (its circulation pump runs on against frost, ~53 W), ~110-140 W
     # while heating
     "elec_indoor": "electricity_used_indoor_unit",
+    # the electric element in the indoor unit (binary sensor). Its electricity is on the indoor unit's meter: on a P80
+    # that meter ran 2.3 and 1.9 kWh in an hour (14 and 17-11-2026), against at most 0.3 in any other of 1700 hours
+    "heater": "indoor_unit_electric_heater_state",
     # for the card's Energy tab only: the hot water's heat and the unit's own total (standby and cooling as well)
     "heat_dhw": "energy_output_dhw",
     "elec_total": "electricity_used",
@@ -146,7 +157,8 @@ WEHEAT = {
     "thermostat_setpoint": "thermostat_room_temperature_setpoint",
     "water_setpoint": "thermostat_water_setpoint",
     "water_out": "water_outlet_temperature",
-    # for the card's pump detail only (state, request, supply, return, power): none of these steers Roost
+    # the return: over OpenTherm the flow is asked at most ot_max_dt above it, when the box has no return of its own
+    # (otmgr.return_now); else for the card's pump detail
     "water_in": "water_inlet_temperature",
     "compressor": "compressor_rpm",
 }

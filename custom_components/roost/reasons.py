@@ -42,6 +42,8 @@ EN = {
     "set_failed": "could not set the thermostat: trying again in {min:.0f} min",
     # OpenTherm steering (opentherm.py)
     "ot_wait_hour": "switching the heat pump on or off at the turn of the hour",
+    "warm_up": "warming up to {sp} °C for a while (by hand)",
+    "ot_dt_limit": "the flow follows the floor: at most {dt} K above the water coming back",
     "ot_bridge": "the plan heats again next hour: running on at the lowest output (a stop costs an hour of rest)",
     "ot_fallback": "the OpenTherm master is not steered by Roost ({state}): it heats on its own curve",
     "ot_set_failed": "could not write the flow setpoint: trying again at the next round",

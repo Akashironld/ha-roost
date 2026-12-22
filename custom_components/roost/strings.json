@@ -183,7 +183,8 @@
               "lowest_setpoint": "Roost never sets the thermostat lower. A lower setting lets a slow heat pump stop sooner, but if Home Assistant is down the thermostat stays where Roost left it. Only with thermostat steering.",
               "max_above_room": "Keeps an OpenTherm thermostat asking for lukewarm water (high COP). Only with thermostat steering.",
               "baseline_night": "The saving is shown against a steady thermostat at the comfort temperature, the usual advice for heat pumps.",
-              "weather_source": "Open-Meteo needs no account and gives radiation and wind (the house model uses both)."
+              "weather_source": "Open-Meteo needs no account and gives radiation and wind (the house model uses both).",
+              "min_interval": "Only with thermostat steering."
             }
           },
           "weekly_schedule": {
@@ -393,7 +394,8 @@
               "lowest_setpoint": "Roost never sets the thermostat lower. A lower setting lets a slow heat pump stop sooner, but if Home Assistant is down the thermostat stays where Roost left it. Only with thermostat steering.",
               "max_above_room": "Keeps an OpenTherm thermostat asking for lukewarm water (high COP). Only with thermostat steering.",
               "baseline_night": "The saving is shown against a steady thermostat at the comfort temperature, the usual advice for heat pumps.",
-              "weather_source": "Open-Meteo needs no account and gives radiation and wind (the house model uses both)."
+              "weather_source": "Open-Meteo needs no account and gives radiation and wind (the house model uses both).",
+              "min_interval": "Only with thermostat steering."
             }
           },
           "weekly_schedule": {
@@ -495,12 +497,16 @@
           "control": "Steering",
           "ot_max_starts": "At most this many starts per 24 hours",
           "ot_start_eur": "Cost of a start",
-          "ot_device": "OpenTherm box"
+          "ot_max_dt": "Flow at most this far above the return",
+          "ot_device": "OpenTherm box",
+          "ot_warn_not_following": "Notice when the heat pump does not follow the box"
         },
         "data_description": {
           "ot_max_starts": "0 = no limit (each start still counts its electricity and the cost of a start).",
           "ot_start_eur": "What a start is worth avoiding beyond its electricity: wear, and the hour the heat pump rests after a stop. Roost then only stops and starts again when that pays more than this.",
-          "ot_device": "Pick the box as a device: Roost finds its entities itself."
+          "ot_max_dt": "The flow follows the floor: Roost asks at most this many K above the water coming back, so a raise of comfort warms the floor up step by step instead of asking the highest flow at once (better COP, calmer for the heat pump). It gives way when the house needs more heat (frost) or the room is below its minimum. 0 = no limit. Only with OpenTherm; a thermostat steers the room, not the flow.",
+          "ot_device": "Pick the box as a device: Roost finds its entities itself.",
+          "ot_warn_not_following": "A repair notice when the heat pump heats for an hour while the box asks it nothing (it runs on its own heating curve, set in its app, not on OpenTherm)."
         },
         "sections": {
           "advanced": {
@@ -532,8 +538,11 @@
               "ot_max_flow_number": "Highest flow on the box (number, optional)",
               "ot_follow_curve": "Fallback curve follows Roost (switch, optional)",
               "ot_flow_temperature": "Flow temperature on the box (sensor, optional)",
+              "ot_return_temperature": "Return temperature on the box (sensor, optional)",
               "ot_heating_active": "Heating active on the box (binary sensor, optional)",
-              "ot_hot_water_active": "Hot water active on the box (binary sensor, optional)"
+              "ot_hot_water_active": "Hot water active on the box (binary sensor, optional)",
+              "ot_max_dt_number": "Max ΔT on the box",
+              "ot_heat_demand": "Heat demand of the box"
             },
             "data_description": {
               "ot_min_run_time": "Roost reads it and plans with it; without it Roost assumes 30 minutes.",
@@ -671,6 +680,12 @@
       },
       "import_history": {
         "name": "Import history from Weheat"
+      },
+      "warm_up": {
+        "name": "Warm up for 2 hours"
+      },
+      "warm_up_end": {
+        "name": "End warm-up"
       }
     }
   },
@@ -805,6 +820,10 @@
       "title": "{name}: the thermostat is also changed by a schedule",
       "description": "Changes that Roost did not make come back at the same time every day: {times}. That is a schedule in the thermostat itself, or another automation. It works against Roost: after each change Roost pauses. Turn that schedule off (Roost plans the whole day) or remove the automation. These changes are not used for comfort suggestions."
     },
+    "thermostat_no_effect": {
+      "title": "{name}: setting the thermostat does nothing",
+      "description": "Roost changed {thermostat} twice, and the heat pump's own thermostat setpoint did not move. This entity probably only shows the thermostat (for example a template) and cannot set it. Choose a climate entity that really sets the thermostat under Configure → House and thermostat. Until then Roost keeps planning but cannot steer."
+    },
     "no_lever": {
       "title": "{name}: the setpoint hardly moves the heat pump",
       "description": "Roost learned that changing the thermostat changes the heat pump's output by only {k} kW per °C. The heat pump probably runs on its own heating curve, or the thermostat does not pass the setpoint on. Roost keeps planning, but cannot shift heat to cheaper hours this way. Check that the heat pump follows the thermostat (Weheat app)."
@@ -918,6 +937,10 @@
     "opentherm_fallback": {
       "title": "OpenTherm box not steered by Roost",
       "description": "{name} steers the heat pump over OpenTherm, but the OpenTherm box is in fallback: it heats on its own fallback curve, or on the plan Roost left on it (the box reports {state}). Check that Home Assistant reaches the box and that its control mode is Home Assistant. The notice goes once Roost steers again."
+    },
+    "opentherm_not_followed": {
+      "title": "{name}: the heat pump is not following the OpenTherm box",
+      "description": "The heat pump has been heating for over an hour while the box asks it no heat. It probably runs on its own heating curve (set in the heat pump's app) instead of OpenTherm, so Roost does not steer it. Set it back to OpenTherm in the app. This notice can be switched off in Roost's OpenTherm settings."
     }
   },
   "services": {
@@ -955,6 +978,24 @@
       "description": "End away: the comfort hours count again.",
       "fields": {}
     },
+    "warm_up": {
+      "name": "Warm up for a while",
+      "description": "Warmer for a while (\"I'm cold\"): Roost heats as for comfort at this temperature for these hours, also outside the comfort hours (and it ends away). Over OpenTherm the flow still follows the floor.",
+      "fields": {
+        "temperature": {
+          "name": "Temperature",
+          "description": "Default: comfort + 1 °C."
+        },
+        "hours": {
+          "name": "Hours"
+        }
+      }
+    },
+    "warm_up_end": {
+      "name": "End warm-up",
+      "description": "Back to the comfort as set.",
+      "fields": {}
+    },
     "set_settings": {
       "name": "Set temperatures and comfort hours",
       "description": "Roost's own settings (not the thermostat), as in Configure → Comfort; the one changed wins, the others follow it.",
@@ -973,6 +1014,10 @@
         },
         "lowest_setpoint": {
           "name": "Lowest setpoint"
+        },
+        "max_above_room": {
+          "name": "Setpoint at most above the room",
+          "description": "Thermostat steering only: the setpoint at most this above the room."
         },
         "day_from": {
           "name": "Comfort hours from"
@@ -1007,6 +1052,10 @@
           "name": "Starts per 24 h",
           "description": "OpenTherm: at most this many starts (0 = no limit)."
         },
+        "ot_max_dt": {
+          "name": "Largest ΔT flow–return",
+          "description": "OpenTherm: the flow at most this many K above the return (0 = no limit)."
+        },
         "ot_quiet_from": {
           "name": "Quiet from",
           "description": "OpenTherm: quiet hours start (hour)."
@@ -1026,6 +1075,10 @@
         "ot_quiet": {
           "name": "Quiet hours",
           "description": "Quiet hours (OpenTherm): on or off."
+        },
+        "ot_warn_not_following": {
+          "name": "Notice when not followed",
+          "description": "A notice when the heat pump heats without the box asking (not on OpenTherm)."
         }
       }
     },

@@ -17,7 +17,7 @@ Plans your thermostat — or the flow temperature itself, over OpenTherm — 24 
 >
 > 🧪 **Testing the beta?** What to expect and what to report: [docs/TESTERS.md](docs/TESTERS.md).
 
-<p align="center"><img src="assets/card-overview.png" width="520" alt="The Roost card: the flow it asks, the plan for the next 24 hours, the expected room temperature, the tariff per hour and why"></p>
+<p align="center"><img src="assets/card-overview.png" width="520" alt="The Roost card: what it does now and why, the heat stored in the house, the hours ahead with the price and the room temperature"></p>
 
 ## What it does
 
@@ -90,12 +90,19 @@ Plans your thermostat — or the flow temperature itself, over OpenTherm — 24 
 
 | | |
 |:---:|:---:|
-| <img src="assets/card-overview.png" width="400" alt="Overview"><br>**Overview** — what Roost does now and why: the flow it asks and what the heat pump makes (with its COP now), the plan for the next 24 hours with the tariff, expected defrosts and the next change | <img src="assets/card-table.png" width="400" alt="Table"><br>**Table** — the plan per hour with the reason, and the last 7 days: planned and set, room measured and expected, price, electricity, where it came from |
-| <img src="assets/card-lookback.png" width="400" alt="Look back"><br>**Look back** — what was planned beside what happened, how well the room was predicted 6 hours ahead, the heat made per hour and a log of every change | <img src="assets/card-energy.png" width="400" alt="Energy"><br>**Energy** — per hour, day, week or month: heat, electricity, COP, performance against what Roost learned of this heat pump, defrosts, own sun and cost |
-| <img src="assets/card-curve.png" width="400" alt="Heating curve"><br>**Heating curve** — the curve your house needs as the five points of the Weheat app, beside every hour the heat pump ran | |
+| <img src="assets/card-overview.png" width="400" alt="Now"><br>**Now** — one sentence on what Roost does and why, the house with the heat it holds, the heat pump with its COP, and the hours ahead | <img src="assets/card-lookback.png" width="400" alt="Look back"><br>**Look back** — what heating cost, how well the room was predicted 6 hours ahead, and the log, the hours per day and a report folded below |
+| <img src="assets/card-energy.png" width="400" alt="Energy"><br>**Energy** — per hour, day, week or month: heat, electricity, COP, performance against what Roost learned of this heat pump, and cost | <img src="assets/card-comfort.png" width="400" alt="Comfort"><br>**Comfort** — drag the temperatures and the comfort periods; every other setting is below |
 
-<sub>Screenshots of v0.9.0 on the author's own house (a Weheat Blackbird P80 steered over OpenTherm by a THRM ONE,
-floor heating and fan coils, dynamic prices), late November 2026: real numbers, an example and not a promise.</sub>
+There is also a **classic** design with the same figures and settings, chosen in the card's editor or per device:
+
+| | |
+|:---:|:---:|
+| <img src="assets/card-classic.png" width="400" alt="Classic: overview"><br>**Overview** — the flow it asks and what the heat pump makes, the plan for the next 24 hours with the tariff, and the next change | <img src="assets/card-table.png" width="400" alt="Table"><br>**Table** — the plan per hour with the reason, and the last 7 days |
+| <img src="assets/card-curve.png" width="400" alt="Heating curve"><br>**Heating curve** — the curve your house needs as the five points of the Weheat app, beside every hour the heat pump ran (in both designs) | |
+
+<sub>Screenshots of v0.10.0 on the author's own house (a Weheat Blackbird P80 steered over OpenTherm by a THRM ONE,
+floor heating and fan coils, dynamic prices), late December 2026: real numbers (the comfort hours are an example), an
+example and not a promise.</sub>
 
 ## Quick start
 

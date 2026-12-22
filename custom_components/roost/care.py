@@ -11,8 +11,11 @@ from . import comfort
 from .const import (
     AWAY_MIN,
     CONF_CONTROL,
+    CONF_MAX_ABOVE,
     CONF_NOTIFY,
     CONF_OT_FLOW,
+    CONF_OT_MAX_DT,
+    CONF_OT_MAX_DT_NUM,
     CONF_OT_MAX_FLOW,
     CONF_OT_MAX_STARTS,
     CONF_OT_MIN_FLOW,
@@ -22,6 +25,7 @@ from .const import (
     CONF_OT_QUIET_MAX,
     CONF_OT_QUIET_TO,
     CONF_OT_STATE,
+    CONF_OT_WARN_UNFOLLOWED,
     CONF_ROOM,
     CONF_SP_MIN,
     CONF_WEEKLY,
@@ -221,6 +225,30 @@ class Care:
         await self.h.async_save()
         await self.h._async_tick(None, force_plan=True)
 
+    async def async_warm_up(self, to: float | None, hours: float) -> None:
+        """Warmer for a while, by hand ("I'm cold"): comfort hours at `to` (default comfort + 1 °C) for `hours`, also
+        outside the comfort hours and while away (it ends away: someone is home). Roost plans it like comfort: over
+        OpenTherm the flow still follows the floor (ot_max_dt), on a thermostat the setpoint may go up to it."""
+        if to is None:     # 1 °C warmer than now: than the room when it is above comfort (18-12-2026: 21.0 asked with
+            room = self.h.room()   # the room at 20.9 seemed to do nothing)
+            to = max(self.h.settings().comfort, room if room is not None else 0.0) + 1.0
+        to = min(25.0, float(to))
+        if self.h.mem.away_until:
+            self.h.mem.away_until = None
+            self.h.event("home")
+        self.h.mem.warm_until = time.time() + float(hours) * 3600
+        self.h.mem.warm_to = round(to * 2) / 2
+        self.h.event("warm_up", to=self.h.mem.warm_to, hours=hours)
+        await self.h.async_save()
+        await self.h._async_tick(None, force_plan=True)
+
+    async def async_warm_up_end(self) -> None:
+        if self.h.mem.warm_until:
+            self.h.event("warm_up_end")
+        self.h.mem.warm_until = self.h.mem.warm_to = None
+        await self.h.async_save()
+        await self.h._async_tick(None, force_plan=True)
+
     async def async_home(self) -> None:
         if self.h.mem.away_until:
             self.h.event("home")
@@ -240,6 +268,9 @@ class Care:
             return
         keys = {"comfort": CONF_COMFORT, "day_min": CONF_DAY_MIN, "night_min": CONF_NIGHT_MIN, "store_max": CONF_STORE_MAX,
                 "lowest_setpoint": CONF_SP_MIN, "day_from": CONF_DAY_FROM, "day_to": CONF_DAY_TO}
+        above = changes.get("max_above_room")       # thermostat steering only: outside the comfort rules
+        if above is not None:
+            above = min(3.0, max(0.5, round(float(above) * 2) / 2))
         from homeassistant.exceptions import ServiceValidationError
         c = {k: self.h.conf.get(v) for k, v in keys.items()}
         new = {k: v for k, v in changes.items() if k in keys and v is not None}
@@ -266,13 +297,14 @@ class Care:
         f = comfort.adjust_settings(c, set(new))
         if f is None:
             raise ServiceValidationError("The comfort hours must end after they start", translation_domain=DOMAIN, translation_key="hours_order")
-        opts = {**self.h.entry.options, **{keys[k]: v for k, v in f.items()}, **weekly, **self.card_settings(changes)}
+        opts = {**self.h.entry.options, **{keys[k]: v for k, v in f.items()}, **weekly, **self.card_settings(changes),
+                **({CONF_MAX_ABOVE: above} if above is not None else {})}
         from . import _conf_key
         # settings Roost takes as they are: no reload for them. Known before saving: the update listener may run
         # within async_update_entry (an eager task), and then saw the old key and reloaded Roost (card unavailable)
         self.h.conf_key = _conf_key(self.h.entry, opts)
         self.h.hass.config_entries.async_update_entry(self.h.entry, options=opts)
-        self.h.event("settings", **{k: f[k] for k in new}, **({"weekly": weekly.get(schedule.ENABLED, enabled)} if weekly else {}),
+        self.h.event("settings", **{k: f[k] for k in new}, **({"max_above_room": above} if above is not None else {}), **({"weekly": weekly.get(schedule.ENABLED, enabled)} if weekly else {}),
                    **{k: changes[k] for k in ("pump_entities",) if k in changes})
         if "pump_entities" in changes:
             self.h._resolve_weheat()
@@ -284,7 +316,8 @@ class Care:
         forgets what Roost learned of the heat pump."""
         from homeassistant.exceptions import ServiceValidationError
         keys = {"ot_min_flow": CONF_OT_MIN_FLOW, "ot_max_flow": CONF_OT_MAX_FLOW, "ot_max_starts": CONF_OT_MAX_STARTS,
-                "ot_quiet": CONF_OT_QUIET, "ot_quiet_from": CONF_OT_QUIET_FROM, "ot_quiet_to": CONF_OT_QUIET_TO, "ot_quiet_max": CONF_OT_QUIET_MAX}
+                "ot_quiet": CONF_OT_QUIET, "ot_quiet_from": CONF_OT_QUIET_FROM, "ot_quiet_to": CONF_OT_QUIET_TO, "ot_quiet_max": CONF_OT_QUIET_MAX,
+                "ot_max_dt": CONF_OT_MAX_DT, "ot_warn_not_following": CONF_OT_WARN_UNFOLLOWED}
         if changes.get("ot_relearn"):
             self.h.otc.relearn()
             self.h.event("ot_relearn")
@@ -297,8 +330,11 @@ class Care:
             for k in (CONF_OT_MAX_STARTS, CONF_OT_QUIET_FROM, CONF_OT_QUIET_TO):
                 if k in new:
                     new[k] = int(new[k])
-            if CONF_OT_QUIET in new:
-                new[CONF_OT_QUIET] = bool(new[CONF_OT_QUIET])
+            for k in (CONF_OT_QUIET, CONF_OT_WARN_UNFOLLOWED):
+                if k in new:
+                    new[k] = bool(new[k])
+            if CONF_OT_MAX_DT in new:              # the box keeps its own (THRM ONE 1.10.0): the same value there
+                await self._async_box_number(self.h.otc.box_entity(CONF_OT_MAX_DT_NUM), float(new[CONF_OT_MAX_DT]))
             opts = {**self.h.entry.options, **new}
             from . import _conf_key
             self.h.conf_key = _conf_key(self.h.entry, opts)
@@ -308,6 +344,19 @@ class Care:
         self.h._notify()          # the card shows the new setting at once; the plan with it follows in the background
         self.h.spawn(self.h._async_tick(None, force_plan=True), "plan with the new OpenTherm settings")
 
+
+    async def _async_box_number(self, eid: str | None, v: float) -> None:
+        st = self.h.hass.states.get(eid) if eid else None
+        if eid and (st is None or st.state in ("unknown", "unavailable")):
+            self.h.otc.box_pending[eid] = v          # the box away: written when it is back (otmgr.async_box_pending)
+            return
+        if st is None:
+            return
+        try:
+            if float(st.state) != v:
+                await self.h.hass.services.async_call("number", "set_value", {"entity_id": eid, "value": v}, blocking=True)
+        except Exception as err:  # noqa: BLE001 - the box away: Roost's setting is saved all the same
+            self.h.event("error", where="box_number", error=repr(err)[:200])
 
     def control_choices(self) -> dict:
         """What the card may offer: steering by thermostat needs a thermostat, over OpenTherm the master's entities

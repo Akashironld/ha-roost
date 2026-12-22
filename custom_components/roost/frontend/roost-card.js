@@ -1,10 +1,14 @@
 /* Roost card - served by the roost integration. */
 (() => {   // own scope: safe if the file is loaded twice as a classic script (legacy frontend + a manual resource)
-const CARD_VERSION = "0.9.2";
+const CARD_VERSION = "0.10.0";
 
 // Plain ES2017 on purpose (no ?. / ??), ASCII only (\u escapes): wall tablets often run an older browser.
 const nn = (a, b) => (a === null || a === undefined ? b : a);
 const DEG = "\u00b0C";
+// Roost's own mark, the bird on the roof of assets/icon.svg in one colour (the colour and size of the text around it)
+const ROOST_ICON = '<svg class="rico" viewBox="24 24 208 208" aria-hidden="true"><path fill="currentColor" transform="translate(-26 4) scale(1.2)" ' +
+  'd="M74 60 L110 66 C118 47 131 38 147 38 C159 38 168 46 170 57 L188 65 L169 73 C164 94 147 105 126 105 C100 105 84 86 74 60 Z"/>' +
+  '<path d="M36 210 L128 142 L220 210" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 // A redraw brings the card's DOM in line with the new HTML and touches only what differs. The nodes stay, so their
 // scroll position, focus, a half-typed value and the page around the card keep where they were (a redraw used to
@@ -100,7 +104,7 @@ const T = {
         noplan: "no plan yet", heating: "heat pump heating", e_entity: "Sensor", e_title: "Title", e_language: "Language",
         e_time_format: "Time format", e_auto: "Like Home Assistant", e_show_tiles: "Tiles", e_show_chart: "24-hour plan",
         e_show_footer: "Saving", e_show_curve: "Heating curve advice", e_compact: "Compact (e.g. a wall tablet)", e_history: "Look back (button)", e_view: "Opens in",
-        v_plan: "Overview", v_history: "Look back", v_curve: "Heating curve advice", go_integration: "Open Roost in Settings", tab_table: "Table", t_time: "Time", t_why: "Why", t_back7: "Last 7 days", t_today: "Today", t_exp: "exp.", t_set: "Setting", t_room: "Room", mo_off: "Off", mo_shadow: "Shadow", mo_active: "Active", mh_off: "Roost does nothing", mh_shadow: "Roost plans along, but steers nothing", mh_active: "Roost sets the thermostat", mo_resume: "Resume now", mo_sure: "Sure? Tap again", v_table: "Table", s_comfort: "Comfort: at least", s_day_min: "Hard floor (comfort hours)", s_night_min: "Eco: at least", s_lowest: "Lowest setpoint", s_store: "Comfort: may warm up to", mo_away: "Away", away_1: "1 day", away_3: "3 days", away_7: "1 week", mh_away: "only the minimum ({min} \u00b0C), warm again on time", mo_home: "Home again", mh_home: "the comfort hours count again", st_away: "AWAY", src_title: "Heating electricity", src_sun: "solar", src_bat: "battery", src_grid: "grid", t_loss_store: "{h} hours labelled as heat storage; highest measured room {max} \u00b0C. This does not establish which hours were unnecessary.", t_loss_other: "The model estimate is negative; its cause has not been established.", mo_pause: "Pause 2 h", mh_pause: "Roost leaves the thermostat alone for 2 hours", warn_notready: "Roost steers with the model it had: the check of the house model has not passed (yet).",
+        v_plan: "Overview", v_history: "Look back", v_curve: "Heating curve advice", go_integration: "Open Roost in Settings", tab_table: "Table", t_time: "Time", t_why: "Why", t_back7: "Last 7 days", t_today: "Today", t_exp: "exp.", t_set: "Setting", t_heating: "heating", t_room: "Room", mo_off: "Off", mo_shadow: "Shadow", mo_active: "Active", mh_off: "Roost does nothing", mh_shadow: "Roost plans along, but steers nothing", mh_active: "Roost sets the thermostat", mo_resume: "Resume now", mo_sure: "Sure? Tap again", v_table: "Table", s_comfort: "Comfort: at least", s_day_min: "Hard floor (comfort hours)", s_night_min: "Eco: at least", s_lowest: "Lowest setpoint", s_above: "Setpoint at most above the room", s_store: "Comfort: may warm up to", mo_away: "Away", mo_warm: "Warmer (2 h)", mh_warm: "as comfort, also outside the comfort hours", mo_warm_end: "Stop warmer", mh_warm_end: "now {sp} until {t}", n_warm: "{sp} until {t}", away_1: "1 day", away_3: "3 days", away_7: "1 week", mh_away: "only the minimum ({min} \u00b0C), warm again on time", mo_home: "Home again", mh_home: "the comfort hours count again", st_away: "AWAY", src_title: "Heating electricity", src_sun: "solar", src_bat: "battery", src_grid: "grid", t_loss_store: "{h} hours labelled as heat storage; highest measured room {max} \u00b0C. This does not establish which hours were unnecessary.", t_loss_other: "The model estimate is negative; its cause has not been established.", mo_pause: "Pause 2 h", mh_pause: "Roost leaves the thermostat alone for 2 hours", warn_notready: "Roost steers with the model it had: the check of the house model has not passed (yet).",
         ahead: "Overview", back: "Look back", h_cost: "Electricity cost", h_saving: "Estimated saving", h_pred: "Forecast 6 h", h_largest: "largest",
         h_below: "Below comfort", h_lowest: "lowest", h_changes: "Changes", h_byhand: "by hand", h_byroost: "Roost",
         h_log: "Log", h_report: "Report", h_loading: "Loading the last days\u2026",
@@ -118,7 +122,7 @@ const T = {
         noplan: "nog geen plan", heating: "warmtepomp stookt", e_entity: "Sensor", e_title: "Titel", e_language: "Taal",
         e_time_format: "Tijdnotatie", e_auto: "Zoals Home Assistant", e_show_tiles: "Tegels", e_show_chart: "24-uursplan",
         e_show_footer: "Besparing", e_show_curve: "Stooklijnadvies", e_compact: "Compact (bijv. een wandtablet)", e_history: "Terugblik (knop)", e_view: "Opent in",
-        v_plan: "Overzicht", v_history: "Terugblik", v_curve: "Stooklijnadvies", go_integration: "Roost openen in Instellingen", tab_table: "Tabel", t_time: "Tijd", t_why: "Waarom", t_back7: "Afgelopen 7 dagen", t_today: "Vandaag", t_exp: "verw.", t_set: "Setpoint", t_room: "Kamer", mo_off: "Uit", mo_shadow: "Meekijken", mo_active: "Actief", mh_off: "Roost doet niets", mh_shadow: "Roost rekent mee, maar stuurt niets", mh_active: "Roost zet de thermostaat", mo_resume: "Nu hervatten", mo_sure: "Zeker? Tik nogmaals", v_table: "Tabel", s_comfort: "Comfort: minstens", s_day_min: "Harde ondergrens (comforturen)", s_night_min: "Eco: minstens", s_lowest: "Laagste setpoint", s_store: "Comfort: mag opwarmen tot", mo_away: "Afwezig", away_1: "1 dag", away_3: "3 dagen", away_7: "1 week", mh_away: "alleen het minimum ({min} \u00b0C), op tijd weer warm", mo_home: "Weer thuis", mh_home: "de comforturen tellen weer", st_away: "AFWEZIG", src_title: "Stroom voor verwarming", src_sun: "zon", src_bat: "accu", src_grid: "net", t_loss_store: "{h} uur met een voorverwarmingslabel; hoogste gemeten kamer {max} \u00b0C. Dit bepaalt niet welke uren onnodig waren.", t_loss_other: "De modelschatting is negatief; de oorzaak is niet vastgesteld.", mo_pause: "2 uur pauze", mh_pause: "Roost laat de thermostaat 2 uur met rust", warn_notready: "Roost stuurt met het model dat het had: de controle van het huismodel is (nog) niet geslaagd.",
+        v_plan: "Overzicht", v_history: "Terugblik", v_curve: "Stooklijnadvies", go_integration: "Roost openen in Instellingen", tab_table: "Tabel", t_time: "Tijd", t_why: "Waarom", t_back7: "Afgelopen 7 dagen", t_today: "Vandaag", t_exp: "verw.", t_set: "Setpoint", t_heating: "verwarming", t_room: "Kamer", mo_off: "Uit", mo_shadow: "Meekijken", mo_active: "Actief", mh_off: "Roost doet niets", mh_shadow: "Roost rekent mee, maar stuurt niets", mh_active: "Roost zet de thermostaat", mo_resume: "Nu hervatten", mo_sure: "Zeker? Tik nogmaals", v_table: "Tabel", s_comfort: "Comfort: minstens", s_day_min: "Harde ondergrens (comforturen)", s_night_min: "Eco: minstens", s_lowest: "Laagste setpoint", s_above: "Setpoint hooguit boven de kamer", s_store: "Comfort: mag opwarmen tot", mo_away: "Afwezig", mo_warm: "Even warmer (2 u)", mh_warm: "zoals comfort, ook buiten de comforturen", mo_warm_end: "Warmer stoppen", mh_warm_end: "nu {sp} tot {t}", n_warm: "{sp} tot {t}", away_1: "1 dag", away_3: "3 dagen", away_7: "1 week", mh_away: "alleen het minimum ({min} \u00b0C), op tijd weer warm", mo_home: "Weer thuis", mh_home: "de comforturen tellen weer", st_away: "AFWEZIG", src_title: "Stroom voor verwarming", src_sun: "zon", src_bat: "accu", src_grid: "net", t_loss_store: "{h} uur met een voorverwarmingslabel; hoogste gemeten kamer {max} \u00b0C. Dit bepaalt niet welke uren onnodig waren.", t_loss_other: "De modelschatting is negatief; de oorzaak is niet vastgesteld.", mo_pause: "2 uur pauze", mh_pause: "Roost laat de thermostaat 2 uur met rust", warn_notready: "Roost stuurt met het model dat het had: de controle van het huismodel is (nog) niet geslaagd.",
         ahead: "Overzicht", back: "Terugblik", h_cost: "Stroomkosten", h_saving: "Geschatte besparing", h_pred: "Voorspelling 6 u", h_largest: "grootst",
         h_below: "Onder comfort", h_lowest: "laagst", h_changes: "Wijzigingen", h_byhand: "met de hand", h_byroost: "Roost",
         h_log: "Logboek", h_report: "Rapport", h_loading: "De laatste dagen laden\u2026",
@@ -136,7 +140,7 @@ const T = {
         noplan: "noch kein Plan", heating: "W\u00e4rmepumpe heizt", e_entity: "Sensor", e_title: "Titel", e_language: "Sprache",
         e_time_format: "Zeitformat", e_auto: "Wie Home Assistant", e_show_tiles: "Kacheln", e_show_chart: "24-Stunden-Plan",
         e_show_footer: "Ersparnis", e_show_curve: "Heizkurven-Empfehlung", e_compact: "Kompakt (z. B. ein Wandtablet)", e_history: "R\u00fcckblick (Schalter)", e_view: "\u00d6ffnet in",
-        v_plan: "\u00dcbersicht", v_history: "R\u00fcckblick", v_curve: "Heizkurven-Empfehlung", go_integration: "Roost in den Einstellungen \u00f6ffnen", tab_table: "Tabelle", t_time: "Zeit", t_why: "Warum", t_back7: "Letzte 7 Tage", t_today: "Heute", t_exp: "erw.", t_set: "Sollwert", t_room: "Raum", mo_off: "Aus", mo_shadow: "Mitschauen", mo_active: "Aktiv", mh_off: "Roost tut nichts", mh_shadow: "Roost plant mit, steuert aber nichts", mh_active: "Roost stellt das Thermostat", mo_resume: "Jetzt fortsetzen", mo_sure: "Sicher? Nochmals tippen", v_table: "Tabelle", s_comfort: "Komfort: mindestens", s_day_min: "Feste Untergrenze (Komfortzeiten)", s_night_min: "Eco: mindestens", s_lowest: "Niedrigster Sollwert", s_store: "Komfort: darf aufw\u00e4rmen bis", mo_away: "Abwesend", away_1: "1 Tag", away_3: "3 Tage", away_7: "1 Woche", mh_away: "nur das Minimum ({min} \u00b0C), rechtzeitig wieder warm", mo_home: "Wieder zu Hause", mh_home: "die Komfortstunden z\u00e4hlen wieder", st_away: "ABWESEND", src_title: "Heizstrom", src_sun: "Sonne", src_bat: "Akku", src_grid: "Netz", t_loss_store: "{h} Stunden als W\u00e4rmespeicherung markiert; h\u00f6chste Raumtemperatur {max} \u00b0C. Daraus folgt nicht, welche Stunden unn\u00f6tig waren.", t_loss_other: "Die Modellsch\u00e4tzung ist negativ; die Ursache ist nicht ermittelt.", mo_pause: "2 Std. Pause", mh_pause: "Roost l\u00e4sst das Thermostat 2 Stunden in Ruhe", warn_notready: "Roost steuert mit dem bisherigen Modell: die Pr\u00fcfung des Hausmodells ist (noch) nicht bestanden.",
+        v_plan: "\u00dcbersicht", v_history: "R\u00fcckblick", v_curve: "Heizkurven-Empfehlung", go_integration: "Roost in den Einstellungen \u00f6ffnen", tab_table: "Tabelle", t_time: "Zeit", t_why: "Warum", t_back7: "Letzte 7 Tage", t_today: "Heute", t_exp: "erw.", t_set: "Sollwert", t_heating: "Heizen", t_room: "Raum", mo_off: "Aus", mo_shadow: "Mitschauen", mo_active: "Aktiv", mh_off: "Roost tut nichts", mh_shadow: "Roost plant mit, steuert aber nichts", mh_active: "Roost stellt das Thermostat", mo_resume: "Jetzt fortsetzen", mo_sure: "Sicher? Nochmals tippen", v_table: "Tabelle", s_comfort: "Komfort: mindestens", s_day_min: "Feste Untergrenze (Komfortzeiten)", s_night_min: "Eco: mindestens", s_lowest: "Niedrigster Sollwert", s_above: "Sollwert h\u00f6chstens \u00fcber dem Raum", s_store: "Komfort: darf aufw\u00e4rmen bis", mo_away: "Abwesend", mo_warm: "Kurz w\u00e4rmer (2 Std.)", mh_warm: "wie Komfort, auch au\u00dferhalb der Komfortzeiten", mo_warm_end: "W\u00e4rmer beenden", mh_warm_end: "jetzt {sp} bis {t}", n_warm: "{sp} bis {t}", away_1: "1 Tag", away_3: "3 Tage", away_7: "1 Woche", mh_away: "nur das Minimum ({min} \u00b0C), rechtzeitig wieder warm", mo_home: "Wieder zu Hause", mh_home: "die Komfortstunden z\u00e4hlen wieder", st_away: "ABWESEND", src_title: "Heizstrom", src_sun: "Sonne", src_bat: "Akku", src_grid: "Netz", t_loss_store: "{h} Stunden als W\u00e4rmespeicherung markiert; h\u00f6chste Raumtemperatur {max} \u00b0C. Daraus folgt nicht, welche Stunden unn\u00f6tig waren.", t_loss_other: "Die Modellsch\u00e4tzung ist negativ; die Ursache ist nicht ermittelt.", mo_pause: "2 Std. Pause", mh_pause: "Roost l\u00e4sst das Thermostat 2 Stunden in Ruhe", warn_notready: "Roost steuert mit dem bisherigen Modell: die Pr\u00fcfung des Hausmodells ist (noch) nicht bestanden.",
         ahead: "\u00dcbersicht", back: "R\u00fcckblick", h_cost: "Stroomkosten", h_saving: "Gesch\u00e4tzte Ersparnis", h_pred: "Vorhersage 6 h", h_largest: "gr\u00f6\u00dfte",
         h_below: "Unter Komfort", h_lowest: "niedrigste", h_changes: "\u00c4nderungen", h_byhand: "von Hand", h_byroost: "Roost",
         h_log: "Protokoll", h_report: "Bericht", h_loading: "Die letzten Tage werden geladen\u2026",
@@ -154,7 +158,7 @@ const T = {
         noplan: "pas encore de plan", heating: "la pompe chauffe", e_entity: "Capteur", e_title: "Titre", e_language: "Langue",
         e_time_format: "Format de l'heure", e_auto: "Comme Home Assistant", e_show_tiles: "Tuiles", e_show_chart: "Plan sur 24 heures",
         e_show_footer: "\u00c9conomie", e_show_curve: "Conseil de courbe de chauffe", e_compact: "Compact (p. ex. une tablette murale)", e_history: "R\u00e9trospective (bouton)", e_view: "S'ouvre sur",
-        v_plan: "Aper\u00e7u", v_history: "R\u00e9trospective", v_curve: "Conseil de courbe", go_integration: "Ouvrir Roost dans les param\u00e8tres", tab_table: "Tableau", t_time: "Heure", t_why: "Pourquoi", t_back7: "7 derniers jours", t_today: "Aujourd'hui", t_exp: "pr\u00e9vu", t_set: "Consigne", t_room: "Pi\u00e8ce", mo_off: "Arr\u00eat", mo_shadow: "Observation", mo_active: "Actif", mh_off: "Roost ne fait rien", mh_shadow: "Roost planifie sans rien piloter", mh_active: "Roost r\u00e8gle le thermostat", mo_resume: "Reprendre maintenant", mo_sure: "S\u00fbr ? Touchez encore", v_table: "Tableau", s_comfort: "Confort : au moins", s_day_min: "Plancher strict (heures de confort)", s_night_min: "\u00c9co : au moins", s_lowest: "Consigne la plus basse", s_store: "Confort : peut chauffer jusqu'\u00e0", mo_away: "Absent", away_1: "1 jour", away_3: "3 jours", away_7: "1 semaine", mh_away: "seulement le minimum ({min} \u00b0C), de nouveau chaud \u00e0 temps", mo_home: "De retour", mh_home: "les heures de confort comptent de nouveau", st_away: "ABSENT", src_title: "\u00c9lectricit\u00e9 de chauffage", src_sun: "solaire", src_bat: "batterie", src_grid: "r\u00e9seau", t_loss_store: "{h} heures marqu\u00e9es comme stockage ; maximum mesur\u00e9 {max} \u00b0C. Cela ne prouve pas quelles heures \u00e9taient inutiles.", t_loss_other: "L'estimation du mod\u00e8le est n\u00e9gative ; la cause n'est pas \u00e9tablie.", mo_pause: "Pause 2 h", mh_pause: "Roost laisse le thermostat tranquille 2 heures", warn_notready: "Roost pilote avec le mod\u00e8le qu'il avait : la v\u00e9rification du mod\u00e8le de la maison n'est pas (encore) r\u00e9ussie.",
+        v_plan: "Aper\u00e7u", v_history: "R\u00e9trospective", v_curve: "Conseil de courbe", go_integration: "Ouvrir Roost dans les param\u00e8tres", tab_table: "Tableau", t_time: "Heure", t_why: "Pourquoi", t_back7: "7 derniers jours", t_today: "Aujourd'hui", t_exp: "pr\u00e9vu", t_set: "Consigne", t_heating: "chauffage", t_room: "Pi\u00e8ce", mo_off: "Arr\u00eat", mo_shadow: "Observation", mo_active: "Actif", mh_off: "Roost ne fait rien", mh_shadow: "Roost planifie sans rien piloter", mh_active: "Roost r\u00e8gle le thermostat", mo_resume: "Reprendre maintenant", mo_sure: "S\u00fbr ? Touchez encore", v_table: "Tableau", s_comfort: "Confort : au moins", s_day_min: "Plancher strict (heures de confort)", s_night_min: "\u00c9co : au moins", s_lowest: "Consigne la plus basse", s_above: "Consigne au plus au-dessus de la pi\u00e8ce", s_store: "Confort : peut chauffer jusqu'\u00e0", mo_away: "Absent", mo_warm: "Plus chaud (2 h)", mh_warm: "comme le confort, aussi hors des heures de confort", mo_warm_end: "Arr\u00eater plus chaud", mh_warm_end: "maintenant {sp} jusqu\u2019\u00e0 {t}", n_warm: "{sp} jusqu\u2019\u00e0 {t}", away_1: "1 jour", away_3: "3 jours", away_7: "1 semaine", mh_away: "seulement le minimum ({min} \u00b0C), de nouveau chaud \u00e0 temps", mo_home: "De retour", mh_home: "les heures de confort comptent de nouveau", st_away: "ABSENT", src_title: "\u00c9lectricit\u00e9 de chauffage", src_sun: "solaire", src_bat: "batterie", src_grid: "r\u00e9seau", t_loss_store: "{h} heures marqu\u00e9es comme stockage ; maximum mesur\u00e9 {max} \u00b0C. Cela ne prouve pas quelles heures \u00e9taient inutiles.", t_loss_other: "L'estimation du mod\u00e8le est n\u00e9gative ; la cause n'est pas \u00e9tablie.", mo_pause: "Pause 2 h", mh_pause: "Roost laisse le thermostat tranquille 2 heures", warn_notready: "Roost pilote avec le mod\u00e8le qu'il avait : la v\u00e9rification du mod\u00e8le de la maison n'est pas (encore) r\u00e9ussie.",
         ahead: "Aper\u00e7u", back: "R\u00e9trospective", h_cost: "Co\u00fbt", h_saving: "\u00c9conomie estim\u00e9e", h_pred: "Pr\u00e9vision 6 h", h_largest: "max.",
         h_below: "Sous le confort", h_lowest: "minimum", h_changes: "Changements", h_byhand: "\u00e0 la main", h_byroost: "Roost",
         h_log: "Journal", h_report: "Rapport", h_loading: "Chargement des derniers jours\u2026",
@@ -194,7 +198,7 @@ for (const [lang, words] of Object.entries({"en": {"n_sav_unknown": "Saving not 
 // Why Roost plans or does something: the integration sends a code with values (reason_code/_args,
 // decision_code/_args); the card words it. Unknown codes fall back to the English text of the integration.
 const WHY = {
-  en: { ot_bridge: "the plan heats again next hour: running on at the lowest output (a stop costs an hour of rest)", ot_below_min: "the house needs {kw} kW, below the heat pump's lowest output ({q_min} kW): heating in whole hours", ot_low_long: "running long and low ({kw} kW) while it is cheap", ot_wait_hour: "switching the heat pump on or off at the turn of the hour", ot_fallback: "the OpenTherm box heats on its fallback curve, not on Roost's plan ({state})", ot_set_failed: "could not write the flow setpoint: trying again at the next round",
+  en: { warm_up: "warming up to {sp} \u00b0C for a while (by hand)", ot_dt_limit: "the flow follows the floor: at most {dt} K above the water coming back", ot_bridge: "the plan heats again next hour: running on at the lowest output (a stop costs an hour of rest)", ot_below_min: "the house needs {kw} kW, below the heat pump's lowest output ({q_min} kW): heating in whole hours", ot_low_long: "running long and low ({kw} kW) while it is cheap", ot_wait_hour: "switching the heat pump on or off at the turn of the hour", ot_fallback: "the OpenTherm box heats on its fallback curve, not on Roost's plan ({state})", ot_set_failed: "could not write the flow setpoint: trying again at the next round",
         starting: "starting", window_open: "window open: Roost waits until the room is back", no_price: "no price", no_room: "no room temperature",
         no_weather: "no weather forecast and no outdoor temperature", no_plan: "no plan", off: "Roost is off",
         store_solar: "charging the floor on own solar (up to {sp} \u00b0C)",
@@ -210,7 +214,7 @@ const WHY = {
         already_right: "thermostat already right", wait: "next change allowed in {min} min",
         urgent: "room below the minimum: correcting now", hold_ahead: "room above the setpoint: keeping {sp} \u00b0C ahead of dearer hours ({ct} ct from {at}:00); the heat pump waits", following: "following the plan",
         airing: "window open: thermostat at its lowest until it closes", fallback_no_price: "no price: planned on one flat price", fallback_schedule: "no full plan: comfort schedule", min_run: "the heat pump just started: lowering in {min} min", set_failed: "could not set the thermostat: trying again in {min} min" },
-  nl: { ot_bridge: "het plan stookt het volgende uur weer: doordraaien op het laagste vermogen (een stop kost een uur rust)", ot_below_min: "het huis vraagt {kw} kW, minder dan het laagste vermogen van de warmtepomp ({q_min} kW): stoken in hele uren", ot_low_long: "lang en laag draaien ({kw} kW) zolang het goedkoop is", ot_wait_hour: "de warmtepomp gaat aan of uit op het hele uur", ot_fallback: "het OpenTherm-kastje stookt op de stooklijn bij terugval, niet op het plan van Roost ({state})", ot_set_failed: "de aanvoertemperatuur kon niet worden geschreven: volgende ronde opnieuw",
+  nl: { warm_up: "even warmer: tijdelijk naar {sp} \u00b0C (met de hand)", ot_dt_limit: "de aanvoer volgt de vloer: hooguit {dt} K boven het retourwater", ot_bridge: "het plan stookt het volgende uur weer: doordraaien op het laagste vermogen (een stop kost een uur rust)", ot_below_min: "het huis vraagt {kw} kW, minder dan het laagste vermogen van de warmtepomp ({q_min} kW): stoken in hele uren", ot_low_long: "lang en laag draaien ({kw} kW) zolang het goedkoop is", ot_wait_hour: "de warmtepomp gaat aan of uit op het hele uur", ot_fallback: "het OpenTherm-kastje stookt op de stooklijn bij terugval, niet op het plan van Roost ({state})", ot_set_failed: "de aanvoertemperatuur kon niet worden geschreven: volgende ronde opnieuw",
         starting: "opstarten", window_open: "raam open: Roost wacht tot de kamer terug is", no_price: "geen prijs", no_room: "geen kamertemperatuur",
         no_weather: "geen weersverwachting en geen buitentemperatuur", no_plan: "geen plan", off: "Roost staat uit",
         store_solar: "vloer opladen met eigen zonnestroom (tot {sp} \u00b0C)",
@@ -226,7 +230,7 @@ const WHY = {
         already_right: "thermostaat staat al goed", wait: "volgende wijziging over {min} min",
         urgent: "kamer onder het minimum: nu bijsturen", hold_ahead: "kamer boven het setpoint: houdt {sp} \u00b0C aan v\u00f3\u00f3r duurdere uren ({ct} ct vanaf {at}:00); de warmtepomp wacht", following: "volgt het plan",
         airing: "raam open: thermostaat op de laagste stand tot het dicht is", fallback_no_price: "geen prijs: gepland op \u00e9\u00e9n vlakke prijs", fallback_schedule: "geen volledig plan: comfortschema", min_run: "warmtepomp is net gestart: verlagen over {min} min", set_failed: "thermostaat niet gelukt: opnieuw over {min} min" },
-  de: { ot_bridge: "der Plan heizt n\u00e4chste Stunde wieder: weiter auf kleinster Leistung (ein Stopp kostet eine Stunde Pause)", ot_below_min: "das Haus braucht {kw} kW, weniger als die kleinste Leistung der W\u00e4rmepumpe ({q_min} kW): Heizen in ganzen Stunden", ot_low_long: "lang und niedrig laufen ({kw} kW), solange es g\u00fcnstig ist", ot_wait_hour: "die W\u00e4rmepumpe geht zur vollen Stunde an oder aus", ot_fallback: "die OpenTherm-Box heizt nach der Ersatzheizkurve, nicht nach Roosts Plan ({state})", ot_set_failed: "die Vorlauftemperatur konnte nicht geschrieben werden: n\u00e4chste Runde erneut",
+  de: { warm_up: "kurz w\u00e4rmer: vor\u00fcbergehend auf {sp} \u00b0C (von Hand)", ot_dt_limit: "der Vorlauf folgt dem Boden: h\u00f6chstens {dt} K \u00fcber dem R\u00fccklauf", ot_bridge: "der Plan heizt n\u00e4chste Stunde wieder: weiter auf kleinster Leistung (ein Stopp kostet eine Stunde Pause)", ot_below_min: "das Haus braucht {kw} kW, weniger als die kleinste Leistung der W\u00e4rmepumpe ({q_min} kW): Heizen in ganzen Stunden", ot_low_long: "lang und niedrig laufen ({kw} kW), solange es g\u00fcnstig ist", ot_wait_hour: "die W\u00e4rmepumpe geht zur vollen Stunde an oder aus", ot_fallback: "die OpenTherm-Box heizt nach der Ersatzheizkurve, nicht nach Roosts Plan ({state})", ot_set_failed: "die Vorlauftemperatur konnte nicht geschrieben werden: n\u00e4chste Runde erneut",
         starting: "startet", window_open: "Fenster offen: Roost wartet, bis der Raum zur\u00fcck ist", no_price: "kein Preis", no_room: "keine Raumtemperatur",
         no_weather: "keine Wettervorhersage und keine Au\u00dfentemperatur", no_plan: "kein Plan", off: "Roost ist aus",
         store_solar: "l\u00e4dt den Boden mit eigenem Solarstrom (bis {sp} \u00b0C)",
@@ -242,7 +246,7 @@ const WHY = {
         already_right: "Thermostat steht schon richtig", wait: "n\u00e4chste \u00c4nderung in {min} min erlaubt",
         urgent: "Raum unter dem Minimum: korrigiert jetzt", hold_ahead: "Raum \u00fcber dem Sollwert: h\u00e4lt {sp} \u00b0C vor teureren Stunden ({ct} ct ab {at}:00); die W\u00e4rmepumpe wartet", following: "folgt dem Plan",
         airing: "Fenster offen: Thermostat auf niedrigster Stufe bis es zu ist", fallback_no_price: "kein Preis: mit einem festen Preis geplant", fallback_schedule: "kein vollst\u00e4ndiger Plan: Komfortplan", min_run: "W\u00e4rmepumpe gerade gestartet: senken in {min} min", set_failed: "Thermostat nicht gesetzt: neuer Versuch in {min} min" },
-  fr: { ot_bridge: "le plan chauffe de nouveau l\u2019heure suivante : on continue \u00e0 la puissance minimale (un arr\u00eat co\u00fbte une heure de repos)", ot_below_min: "la maison demande {kw} kW, moins que la puissance minimale de la pompe ({q_min} kW) : chauffe par heures enti\u00e8res", ot_low_long: "marche longue et basse ({kw} kW) tant que c'est bon march\u00e9", ot_wait_hour: "la pompe s'allume ou s'\u00e9teint \u00e0 l'heure pile", ot_fallback: "le bo\u00eetier OpenTherm chauffe sur la courbe de secours, pas sur le plan de Roost ({state})", ot_set_failed: "la temp\u00e9rature de d\u00e9part n'a pas pu \u00eatre \u00e9crite : nouvel essai au prochain tour",
+  fr: { warm_up: "plus chaud un moment : jusqu\u2019\u00e0 {sp} \u00b0C (\u00e0 la main)", ot_dt_limit: "le d\u00e9part suit le plancher : au plus {dt} K au-dessus du retour", ot_bridge: "le plan chauffe de nouveau l\u2019heure suivante : on continue \u00e0 la puissance minimale (un arr\u00eat co\u00fbte une heure de repos)", ot_below_min: "la maison demande {kw} kW, moins que la puissance minimale de la pompe ({q_min} kW) : chauffe par heures enti\u00e8res", ot_low_long: "marche longue et basse ({kw} kW) tant que c'est bon march\u00e9", ot_wait_hour: "la pompe s'allume ou s'\u00e9teint \u00e0 l'heure pile", ot_fallback: "le bo\u00eetier OpenTherm chauffe sur la courbe de secours, pas sur le plan de Roost ({state})", ot_set_failed: "la temp\u00e9rature de d\u00e9part n'a pas pu \u00eatre \u00e9crite : nouvel essai au prochain tour",
         starting: "d\u00e9marrage", window_open: "fen\u00eatre ouverte : Roost attend que la pi\u00e8ce revienne", no_price: "pas de prix", no_room: "pas de temp\u00e9rature de pi\u00e8ce",
         no_weather: "pas de pr\u00e9visions m\u00e9t\u00e9o ni de temp\u00e9rature ext\u00e9rieure", no_plan: "pas de plan", off: "Roost est arr\u00eat\u00e9",
         store_solar: "charge le sol avec le solaire (jusqu'\u00e0 {sp} \u00b0C)",
@@ -382,33 +386,33 @@ const SV_T = {
 // OpenTherm steering: the plan is a flow temperature (0 = off) on its own scale, not a room setpoint
 // The Energy tab (websocket roost/energy, energy_table.py)
 const EN_T = {
-  en: { tab: "Energy", hour: "Hour", day: "Day", week: "Week", month: "Month", per: "Period", out: "Outdoor", kwh: "kWh", cop: "COP", idx: "Performance", cost: "Cost", flow: "Flow", heat: "Heat", dfr: "Defrost", run: "Heating hours", sun: "Own sun", room: "Room", total: "Total", csv: "CSV", none: "No data from the heat pump's meters yet.", loading: "Loading\u2026", catch: "* the Weheat cloud caught up on missed hours here: left out of the index", idx_help: "Performance: the heating COP as a share of what Roost learned this heat pump does at the same outdoor temperature and output. 100% = as expected; clearly lower for weeks points at the unit (evaporator, pump setting), not the weather. \u2248 = defrosts estimated from the defrost meter (Home Assistant keeps the unit's states for some days only).", st_heating: "heating", st_dhw: "hot water", st_defrost: "defrosting", st_idle: "idle", heat_sp: "space heating", heat_dhw: "hot water", heat_def: "lost to defrosting", el_heat: "heating", el_dhw: "hot water", el_ind: "indoor unit", el_rest: "standby", cop_heat: "heating", cop_dhw: "hot water", cop_all: "with the indoor unit", dd: "Degree days", per_dd: "kWh per degree day", vs: "vs the period before", lowest: "lowest", hours_run: "{h} hours with heating", wk: "wk", status: "Status", elec: "Electricity", hu: "h", of_exp: "of what Roost expects of this heat pump", dfr_n: "{n} times", dfr_heat: "{q} kWh of heat", cop_pump: "heat pump (as Weheat counts it)", scope: "Everything the heat pump uses: heating, hot water, indoor unit and standby.", tot: "total", cost_tot: "Total cost", elec_tot: "Total electricity", bat: "battery", heat_only: "Heating electricity", c_heat: "heating", c_dhw: "hot water", c_ind: "indoor unit", c_rest: "standby", sun_note: "own sun counts at the export price", cost_today: "Heating + indoor unit" },
-  nl: { tab: "Energie", hour: "Uur", day: "Dag", week: "Week", month: "Maand", per: "Periode", out: "Buiten", kwh: "kWh", cop: "COP", idx: "Prestatie", cost: "Kosten", flow: "Aanvoer", heat: "Warmte", dfr: "Ontdooien", run: "Stookuren", sun: "Eigen zon", room: "Kamer", total: "Totaal", csv: "CSV", none: "Nog geen gegevens van de meters van de warmtepomp.", loading: "Laden\u2026", catch: "* hier haalde de Weheat-cloud gemiste uren in: niet meegeteld in de index", idx_help: "Prestatie: de COP bij verwarmen als deel van wat Roost heeft geleerd dat deze warmtepomp haalt bij dezelfde buitentemperatuur en hetzelfde vermogen. 100% = zoals verwacht; weken duidelijk lager wijst op de pomp (verdamper, pompstand), niet op het weer. \u2248 = aantal keer ontdooien geschat uit de ontdooimeter (Home Assistant bewaart de status van de pomp maar een paar dagen).", st_heating: "stoken", st_dhw: "warm water", st_defrost: "ontdooien", st_idle: "rust", heat_sp: "verwarming", heat_dhw: "warm water", heat_def: "kwijt aan ontdooien", el_heat: "verwarming", el_dhw: "warm water", el_ind: "binnenunit", el_rest: "standby", cop_heat: "verwarming", cop_dhw: "warm water", cop_all: "met de binnenunit", dd: "Graaddagen", per_dd: "kWh per graaddag", vs: "t.o.v. de periode ervoor", lowest: "laagst", hours_run: "{h} uur met stoken", wk: "wk", status: "Status", elec: "Stroom", hu: "u", of_exp: "van wat Roost van deze warmtepomp verwacht", dfr_n: "{n} keer", dfr_heat: "{q} kWh warmte", cop_pump: "warmtepomp (zoals Weheat telt)", scope: "Alles wat de warmtepomp gebruikt: verwarming, warm water, binnenunit en standby.", tot: "totaal", cost_tot: "Kosten totaal", elec_tot: "Stroom totaal", bat: "accu", heat_only: "Stroom verwarming", c_heat: "verwarming", c_dhw: "warm water", c_ind: "binnenunit", c_rest: "standby", sun_note: "eigen zon telt tegen de terugleverprijs", cost_today: "Verwarming + binnenunit" },
-  de: { tab: "Energie", hour: "Stunde", day: "Tag", week: "Woche", month: "Monat", per: "Zeitraum", out: "Au\u00dfen", kwh: "kWh", cop: "COP", idx: "Leistung", cost: "Kosten", flow: "Vorlauf", heat: "W\u00e4rme", dfr: "Abtauen", run: "Heizstunden", sun: "Eigene Sonne", room: "Raum", total: "Gesamt", csv: "CSV", none: "Noch keine Daten von den Z\u00e4hlern der W\u00e4rmepumpe.", loading: "Laden\u2026", catch: "* hier hat die Weheat-Cloud verpasste Stunden nachgeholt: nicht im Index", idx_help: "Leistung: der Heiz-COP als Anteil dessen, was Roost f\u00fcr diese W\u00e4rmepumpe bei gleicher Au\u00dfentemperatur und Leistung gelernt hat. 100% = wie erwartet; wochenlang deutlich niedriger deutet auf das Ger\u00e4t (Verdampfer, Pumpenstufe), nicht auf das Wetter. \u2248 = Abtauvorg\u00e4nge aus dem Abtauz\u00e4hler gesch\u00e4tzt (Home Assistant beh\u00e4lt die Zust\u00e4nde nur einige Tage).", st_heating: "heizt", st_dhw: "Warmwasser", st_defrost: "taut ab", st_idle: "Ruhe", heat_sp: "Heizung", heat_dhw: "Warmwasser", heat_def: "durch Abtauen verloren", el_heat: "Heizung", el_dhw: "Warmwasser", el_ind: "Inneneinheit", el_rest: "Standby", cop_heat: "Heizung", cop_dhw: "Warmwasser", cop_all: "mit der Inneneinheit", dd: "Gradtage", per_dd: "kWh pro Gradtag", vs: "gegen\u00fcber dem Zeitraum davor", lowest: "niedrigste", hours_run: "{h} Stunden mit Heizen", wk: "KW", status: "Status", elec: "Strom", hu: "h", of_exp: "dessen, was Roost von dieser W\u00e4rmepumpe erwartet", dfr_n: "{n}-mal", dfr_heat: "{q} kWh W\u00e4rme", cop_pump: "W\u00e4rmepumpe (wie Weheat z\u00e4hlt)", scope: "Alles, was die W\u00e4rmepumpe verbraucht: Heizung, Warmwasser, Inneneinheit und Standby.", tot: "gesamt", cost_tot: "Kosten gesamt", elec_tot: "Strom gesamt", bat: "Akku", heat_only: "Heizstrom", c_heat: "Heizung", c_dhw: "Warmwasser", c_ind: "Inneneinheit", c_rest: "Standby", sun_note: "eigene Sonne z\u00e4hlt zum Einspeisepreis", cost_today: "Heizung + Inneneinheit" },
-  fr: { tab: "\u00c9nergie", hour: "Heure", day: "Jour", week: "Semaine", month: "Mois", per: "P\u00e9riode", out: "Ext\u00e9rieur", kwh: "kWh", cop: "COP", idx: "Performance", cost: "Co\u00fbt", flow: "D\u00e9part", heat: "Chaleur", dfr: "D\u00e9givrage", run: "Heures de chauffe", sun: "Soleil propre", room: "Pi\u00e8ce", total: "Total", csv: "CSV", none: "Pas encore de donn\u00e9es des compteurs de la pompe \u00e0 chaleur.", loading: "Chargement\u2026", catch: "* ici le cloud Weheat a rattrap\u00e9 des heures manqu\u00e9es : hors de l'indice", idx_help: "Performance : le COP de chauffage en part de ce que Roost a appris de cette pompe \u00e0 chaleur \u00e0 m\u00eame temp\u00e9rature ext\u00e9rieure et puissance. 100 % = comme pr\u00e9vu ; nettement plus bas pendant des semaines indique l'appareil (\u00e9vaporateur, r\u00e9glage de la pompe), pas la m\u00e9t\u00e9o. \u2248 = d\u00e9givrages estim\u00e9s d'apr\u00e8s le compteur de d\u00e9givrage (Home Assistant ne garde les \u00e9tats que quelques jours).", st_heating: "chauffe", st_dhw: "eau chaude", st_defrost: "d\u00e9givre", st_idle: "repos", heat_sp: "chauffage", heat_dhw: "eau chaude", heat_def: "perdu au d\u00e9givrage", el_heat: "chauffage", el_dhw: "eau chaude", el_ind: "unit\u00e9 int\u00e9rieure", el_rest: "veille", cop_heat: "chauffage", cop_dhw: "eau chaude", cop_all: "avec l'unit\u00e9 int\u00e9rieure", dd: "Degr\u00e9s-jours", per_dd: "kWh par degr\u00e9-jour", vs: "par rapport \u00e0 la p\u00e9riode pr\u00e9c\u00e9dente", lowest: "minimum", hours_run: "{h} heures de chauffe", wk: "sem.", status: "\u00c9tat", elec: "\u00c9lectricit\u00e9", hu: "h", of_exp: "de ce que Roost attend de cette pompe \u00e0 chaleur", dfr_n: "{n} fois", dfr_heat: "{q} kWh de chaleur", cop_pump: "pompe \u00e0 chaleur (comme Weheat la compte)", scope: "Tout ce que la pompe \u00e0 chaleur consomme : chauffage, eau chaude, unit\u00e9 int\u00e9rieure et veille.", tot: "total", cost_tot: "Co\u00fbt total", elec_tot: "\u00c9lectricit\u00e9 totale", bat: "batterie", heat_only: "\u00c9lectricit\u00e9 chauffage", c_heat: "chauffage", c_dhw: "eau chaude", c_ind: "unit\u00e9 int\u00e9rieure", c_rest: "veille", sun_note: "le soleil propre compte au prix de r\u00e9injection", cost_today: "Chauffage + unit\u00e9 int\u00e9rieure" },
+  en: { tab: "Energy", hour: "Hour", day: "Day", week: "Week", month: "Month", per: "Period", out: "Outdoor", kwh: "kWh", cop: "COP", idx: "Performance", cost: "Cost", flow: "Flow", heat: "Heat", dfr: "Defrost", run: "Heating hours", sun: "Own sun", room: "Room", total: "Total", csv: "CSV", none: "No data from the heat pump's meters yet.", loading: "Loading\u2026", catch: "* the Weheat cloud caught up on missed hours here: left out of the index", idx_help: "Performance: the heating COP as a share of what Roost learned this heat pump does at the same outdoor temperature and output. 100% = as expected; clearly lower for weeks points at the unit (evaporator, pump setting), not the weather. \u2248 = defrosts estimated from the defrost meter (Home Assistant keeps the unit's states for some days only).", st_heating: "heating", st_dhw: "hot water", st_defrost: "defrosting", st_idle: "idle", heat_sp: "space heating", heat_dhw: "hot water", heat_def: "lost to defrosting", el_heat: "heating", el_dhw: "hot water", el_ind: "indoor unit", el_rest: "standby", cop_heat: "heating", cop_dhw: "hot water", cop_all: "with the indoor unit", dd: "Degree days", per_dd: "kWh per degree day", vs: "vs the period before", lowest: "lowest", hours_run: "{h} hours with heating", wk: "wk", status: "Status", elec: "Electricity", hu: "h", of_exp: "of what Roost expects of this heat pump", dfr_n: "{n} times", dfr_heat: "{q} kWh of heat", cop_pump: "heat pump (as Weheat counts it)", scope: "Everything the heat pump uses: heating, hot water, indoor unit and standby.", tot: "total", cost_tot: "Total cost", elec_tot: "Total electricity", bat: "battery", heat_only: "Heating electricity", el: "Electric element", el_on: "now on", el_today: "today", el_yday: "yesterday", el_raise: "Electric element after a higher setpoint", c_heat: "heating", c_dhw: "hot water", c_ind: "indoor unit", c_rest: "standby", sun_note: "own sun counts at the export price", cost_today: "Heating + indoor unit" },
+  nl: { tab: "Energie", hour: "Uur", day: "Dag", week: "Week", month: "Maand", per: "Periode", out: "Buiten", kwh: "kWh", cop: "COP", idx: "Prestatie", cost: "Kosten", flow: "Aanvoer", heat: "Warmte", dfr: "Ontdooien", run: "Stookuren", sun: "Eigen zon", room: "Kamer", total: "Totaal", csv: "CSV", none: "Nog geen gegevens van de meters van de warmtepomp.", loading: "Laden\u2026", catch: "* hier haalde de Weheat-cloud gemiste uren in: niet meegeteld in de index", idx_help: "Prestatie: de COP bij verwarmen als deel van wat Roost heeft geleerd dat deze warmtepomp haalt bij dezelfde buitentemperatuur en hetzelfde vermogen. 100% = zoals verwacht; weken duidelijk lager wijst op de pomp (verdamper, pompstand), niet op het weer. \u2248 = aantal keer ontdooien geschat uit de ontdooimeter (Home Assistant bewaart de status van de pomp maar een paar dagen).", st_heating: "stoken", st_dhw: "warm water", st_defrost: "ontdooien", st_idle: "rust", heat_sp: "verwarming", heat_dhw: "warm water", heat_def: "kwijt aan ontdooien", el_heat: "verwarming", el_dhw: "warm water", el_ind: "binnenunit", el_rest: "standby", cop_heat: "verwarming", cop_dhw: "warm water", cop_all: "met de binnenunit", dd: "Graaddagen", per_dd: "kWh per graaddag", vs: "t.o.v. de periode ervoor", lowest: "laagst", hours_run: "{h} uur met stoken", wk: "wk", status: "Status", elec: "Stroom", hu: "u", of_exp: "van wat Roost van deze warmtepomp verwacht", dfr_n: "{n} keer", dfr_heat: "{q} kWh warmte", cop_pump: "warmtepomp (zoals Weheat telt)", scope: "Alles wat de warmtepomp gebruikt: verwarming, warm water, binnenunit en standby.", tot: "totaal", cost_tot: "Kosten totaal", elec_tot: "Stroom totaal", bat: "accu", heat_only: "Stroom verwarming", el: "Elektrisch element", el_on: "nu aan", el_today: "vandaag", el_yday: "gisteren", el_raise: "Elektrisch element na een hoger setpoint", c_heat: "verwarming", c_dhw: "warm water", c_ind: "binnenunit", c_rest: "standby", sun_note: "eigen zon telt tegen de terugleverprijs", cost_today: "Verwarming + binnenunit" },
+  de: { tab: "Energie", hour: "Stunde", day: "Tag", week: "Woche", month: "Monat", per: "Zeitraum", out: "Au\u00dfen", kwh: "kWh", cop: "COP", idx: "Leistung", cost: "Kosten", flow: "Vorlauf", heat: "W\u00e4rme", dfr: "Abtauen", run: "Heizstunden", sun: "Eigene Sonne", room: "Raum", total: "Gesamt", csv: "CSV", none: "Noch keine Daten von den Z\u00e4hlern der W\u00e4rmepumpe.", loading: "Laden\u2026", catch: "* hier hat die Weheat-Cloud verpasste Stunden nachgeholt: nicht im Index", idx_help: "Leistung: der Heiz-COP als Anteil dessen, was Roost f\u00fcr diese W\u00e4rmepumpe bei gleicher Au\u00dfentemperatur und Leistung gelernt hat. 100% = wie erwartet; wochenlang deutlich niedriger deutet auf das Ger\u00e4t (Verdampfer, Pumpenstufe), nicht auf das Wetter. \u2248 = Abtauvorg\u00e4nge aus dem Abtauz\u00e4hler gesch\u00e4tzt (Home Assistant beh\u00e4lt die Zust\u00e4nde nur einige Tage).", st_heating: "heizt", st_dhw: "Warmwasser", st_defrost: "taut ab", st_idle: "Ruhe", heat_sp: "Heizung", heat_dhw: "Warmwasser", heat_def: "durch Abtauen verloren", el_heat: "Heizung", el_dhw: "Warmwasser", el_ind: "Inneneinheit", el_rest: "Standby", cop_heat: "Heizung", cop_dhw: "Warmwasser", cop_all: "mit der Inneneinheit", dd: "Gradtage", per_dd: "kWh pro Gradtag", vs: "gegen\u00fcber dem Zeitraum davor", lowest: "niedrigste", hours_run: "{h} Stunden mit Heizen", wk: "KW", status: "Status", elec: "Strom", hu: "h", of_exp: "dessen, was Roost von dieser W\u00e4rmepumpe erwartet", dfr_n: "{n}-mal", dfr_heat: "{q} kWh W\u00e4rme", cop_pump: "W\u00e4rmepumpe (wie Weheat z\u00e4hlt)", scope: "Alles, was die W\u00e4rmepumpe verbraucht: Heizung, Warmwasser, Inneneinheit und Standby.", tot: "gesamt", cost_tot: "Kosten gesamt", elec_tot: "Strom gesamt", bat: "Akku", heat_only: "Heizstrom", el: "Heizstab", el_on: "jetzt an", el_today: "heute", el_yday: "gestern", el_raise: "Heizstab nach einem h\u00f6heren Sollwert", c_heat: "Heizung", c_dhw: "Warmwasser", c_ind: "Inneneinheit", c_rest: "Standby", sun_note: "eigene Sonne z\u00e4hlt zum Einspeisepreis", cost_today: "Heizung + Inneneinheit" },
+  fr: { tab: "\u00c9nergie", hour: "Heure", day: "Jour", week: "Semaine", month: "Mois", per: "P\u00e9riode", out: "Ext\u00e9rieur", kwh: "kWh", cop: "COP", idx: "Performance", cost: "Co\u00fbt", flow: "D\u00e9part", heat: "Chaleur", dfr: "D\u00e9givrage", run: "Heures de chauffe", sun: "Soleil propre", room: "Pi\u00e8ce", total: "Total", csv: "CSV", none: "Pas encore de donn\u00e9es des compteurs de la pompe \u00e0 chaleur.", loading: "Chargement\u2026", catch: "* ici le cloud Weheat a rattrap\u00e9 des heures manqu\u00e9es : hors de l'indice", idx_help: "Performance : le COP de chauffage en part de ce que Roost a appris de cette pompe \u00e0 chaleur \u00e0 m\u00eame temp\u00e9rature ext\u00e9rieure et puissance. 100 % = comme pr\u00e9vu ; nettement plus bas pendant des semaines indique l'appareil (\u00e9vaporateur, r\u00e9glage de la pompe), pas la m\u00e9t\u00e9o. \u2248 = d\u00e9givrages estim\u00e9s d'apr\u00e8s le compteur de d\u00e9givrage (Home Assistant ne garde les \u00e9tats que quelques jours).", st_heating: "chauffe", st_dhw: "eau chaude", st_defrost: "d\u00e9givre", st_idle: "repos", heat_sp: "chauffage", heat_dhw: "eau chaude", heat_def: "perdu au d\u00e9givrage", el_heat: "chauffage", el_dhw: "eau chaude", el_ind: "unit\u00e9 int\u00e9rieure", el_rest: "veille", cop_heat: "chauffage", cop_dhw: "eau chaude", cop_all: "avec l'unit\u00e9 int\u00e9rieure", dd: "Degr\u00e9s-jours", per_dd: "kWh par degr\u00e9-jour", vs: "par rapport \u00e0 la p\u00e9riode pr\u00e9c\u00e9dente", lowest: "minimum", hours_run: "{h} heures de chauffe", wk: "sem.", status: "\u00c9tat", elec: "\u00c9lectricit\u00e9", hu: "h", of_exp: "de ce que Roost attend de cette pompe \u00e0 chaleur", dfr_n: "{n} fois", dfr_heat: "{q} kWh de chaleur", cop_pump: "pompe \u00e0 chaleur (comme Weheat la compte)", scope: "Tout ce que la pompe \u00e0 chaleur consomme : chauffage, eau chaude, unit\u00e9 int\u00e9rieure et veille.", tot: "total", cost_tot: "Co\u00fbt total", elec_tot: "\u00c9lectricit\u00e9 totale", bat: "batterie", heat_only: "\u00c9lectricit\u00e9 chauffage", el: "R\u00e9sistance \u00e9lectrique", el_on: "en marche", el_today: "aujourd\u2019hui", el_yday: "hier", el_raise: "R\u00e9sistance \u00e9lectrique apr\u00e8s une consigne plus haute", c_heat: "chauffage", c_dhw: "eau chaude", c_ind: "unit\u00e9 int\u00e9rieure", c_rest: "veille", sun_note: "le soleil propre compte au prix de r\u00e9injection", cost_today: "Chauffage + unit\u00e9 int\u00e9rieure" },
 };
 
 const OT_T = {
   en: { req_by: "by the OpenTherm box", box: "box {v}", progress: "{s} of {S} steady samples \u00b7 {n} of {N} starts", sum: "Shadow, last {r}: Roost would heat {a} h ({b} kWh heat); the heat pump heated {c} h ({d} kWh)",
-        h_would: "Roost would ask (flow)", h_meas: "flow measured", h_heat: "heat made", h_heat_would: "heat Roost would ask", h_off: "Roost: off", pump: "heat pump",
+        h_would: "Roost would ask (flow)", h_meas: "flow measured", h_heat: "heat made", h_heat_would: "heat Roost would ask", h_asked: "Roost asked (flow)", h_heat_asked: "heat Roost asked", h_off: "Roost: off", pump: "heat pump",
         flow: "flow", off: "off", sets: "Roost asks (flow)", trim: "plan {p}, {d}: the heat pump makes {m} of {l} kW", now: "heat pump now {v}", dhw: "heat pump makes hot water", steer: "Steering",
         th: "Thermostat", ot: "OpenTherm", th_h: "room setpoint on the thermostat", ot_h: "flow temperature through the OpenTherm box",
-        flow_axis: "flow \u00b0C" , flow_word: "flow", bs_curve: "set to it by hand", bs_curve_ha_offline: "Home Assistant is away", bs_curve_no_command: "no command from Roost", bs_off: "heating switched off", ot_set: "OpenTherm", fmin: "Lowest flow", fmax: "Highest flow", mrun: "Minimum on", moff: "Minimum off", starts: "Starts per 24 h", nolimit: "no limit", quiet: "Quiet hours", qmax: "Output then", q_on: "on", qoff: "off", learned: "Learned from the heat pump", lq: "lowest output", lk: "heat output of the emitters", lstart: "start", lcop: "efficiency (COP) gained per kW lower", lrest: "rest after a stop", samples: "{n} samples", setting: "setting {v}", relearn: "Learn again", relearn_sure: "Sure? Tap again", st_master: "OpenTherm box", st_steered: "steered by Roost", st_curve: "in fallback (fallback curve)", st_written: "last written {t}", st_follow: "without Roost it heats on Roost's curve to {room}", st_nofollow: "fallback curve does NOT follow Roost", planned_starts: "{n} starts planned (24 h)" },
+        flow_axis: "flow \u00b0C" , flow_word: "flow", bs_curve: "set to it by hand", bs_curve_ha_offline: "Home Assistant is away", bs_curve_no_command: "no command from Roost", bs_off: "heating switched off", ot_set: "OpenTherm", fmin: "Lowest flow", fmax: "Highest flow", mrun: "Minimum on", moff: "Minimum off", starts: "Starts per 24 h", dtmax: "Flow above the return at most", warnnf: "Notice when the heat pump does not follow the box", nf: "the heat pump heats without the box asking: on its own curve?", nolimit: "no limit", quiet: "Quiet hours", qmax: "Output then", q_on: "on", qoff: "off", learned: "Learned from the heat pump", lq: "lowest output", lk: "heat output of the emitters", lstart: "start", lcop: "efficiency (COP) gained per kW lower", lrest: "rest after a stop", samples: "{n} samples", setting: "setting {v}", relearn: "Learn again", relearn_sure: "Sure? Tap again", st_master: "OpenTherm box", st_steered: "steered by Roost", st_curve: "in fallback (fallback curve)", st_written: "last written {t}", st_follow: "without Roost it heats on Roost's curve to {room}", st_nofollow: "fallback curve does NOT follow Roost", planned_starts: "{n} starts planned (24 h)", planned_start: "{n} start planned (24 h)" },
   nl: { req_by: "door het kastje (OpenTherm)", box: "kastje {v}", progress: "{s} van {S} stabiele metingen \u00b7 {n} van {N} starts", sum: "Meekijken, laatste {r}: Roost zou {a} u stoken ({b} kWh warmte); de pomp stookte {c} u ({d} kWh)",
-        h_would: "Roost zou vragen (aanvoer)", h_meas: "aanvoer gemeten", h_heat: "warmte geleverd", h_heat_would: "warmte die Roost zou vragen", h_off: "Roost: uit", pump: "pomp",
+        h_would: "Roost zou vragen (aanvoer)", h_meas: "aanvoer gemeten", h_heat: "warmte geleverd", h_heat_would: "warmte die Roost zou vragen", h_asked: "Roost vroeg (aanvoer)", h_heat_asked: "warmte die Roost vroeg", h_off: "Roost: uit", pump: "pomp",
         flow: "aanvoer", off: "uit", sets: "Roost vraagt (aanvoer)", trim: "plan {p}, {d}: de pomp levert {m} van {l} kW", now: "pomp nu {v}", dhw: "pomp maakt warm water", steer: "Sturing",
         th: "Thermostaat", ot: "OpenTherm", th_h: "kamersetpoint op de thermostaat", ot_h: "aanvoertemperatuur via het OpenTherm-kastje",
-        flow_axis: "aanvoer \u00b0C" , flow_word: "aanvoer", bs_curve: "met de hand zo ingesteld", bs_curve_ha_offline: "Home Assistant is weg", bs_curve_no_command: "geen opdracht van Roost", bs_off: "verwarming staat uit", ot_set: "OpenTherm", fmin: "Laagste aanvoer", fmax: "Hoogste aanvoer", mrun: "Minimaal aan", moff: "Minimaal uit", starts: "Starts per 24 u", nolimit: "geen grens", quiet: "Stille uren", qmax: "Vermogen dan", q_on: "aan", qoff: "uit", learned: "Geleerd van de warmtepomp", lq: "laagste vermogen", lk: "warmteafgifte vloer/radiatoren", lstart: "start", lcop: "rendement (COP) erbij per kW lager", lrest: "rust na een stop", samples: "{n} metingen", setting: "instelling {v}", relearn: "Opnieuw leren", relearn_sure: "Zeker? Tik nogmaals", st_master: "OpenTherm-kastje", st_steered: "gestuurd door Roost", st_curve: "op terugval (stooklijn bij terugval)", st_written: "laatst geschreven {t}", st_follow: "valt Roost weg, dan stookt hij op de stooklijn van Roost naar {room}", st_nofollow: "stooklijn bij terugval volgt Roost NIET", planned_starts: "{n} starts gepland (24 u)" },
+        flow_axis: "aanvoer \u00b0C" , flow_word: "aanvoer", bs_curve: "met de hand zo ingesteld", bs_curve_ha_offline: "Home Assistant is weg", bs_curve_no_command: "geen opdracht van Roost", bs_off: "verwarming staat uit", ot_set: "OpenTherm", fmin: "Laagste aanvoer", fmax: "Hoogste aanvoer", mrun: "Minimaal aan", moff: "Minimaal uit", starts: "Starts per 24 u", dtmax: "Aanvoer boven de retour hooguit", warnnf: "Melding als de warmtepomp het kastje niet volgt", nf: "de warmtepomp stookt zonder vraag van het kastje: op zijn eigen stooklijn?", nolimit: "geen grens", quiet: "Stille uren", qmax: "Vermogen dan", q_on: "aan", qoff: "uit", learned: "Geleerd van de warmtepomp", lq: "laagste vermogen", lk: "warmteafgifte vloer/radiatoren", lstart: "start", lcop: "rendement (COP) erbij per kW lager", lrest: "rust na een stop", samples: "{n} metingen", setting: "instelling {v}", relearn: "Opnieuw leren", relearn_sure: "Zeker? Tik nogmaals", st_master: "OpenTherm-kastje", st_steered: "gestuurd door Roost", st_curve: "op terugval (stooklijn bij terugval)", st_written: "laatst geschreven {t}", st_follow: "valt Roost weg, dan stookt hij op de stooklijn van Roost naar {room}", st_nofollow: "stooklijn bij terugval volgt Roost NIET", planned_starts: "{n} starts gepland (24 u)", planned_start: "{n} start gepland (24 u)" },
   de: { req_by: "von der OpenTherm-Box", box: "Box {v}", progress: "{s} von {S} stabilen Messungen \u00b7 {n} von {N} Starts", sum: "Mitlaufen, letzte {r}: Roost w\u00fcrde {a} h heizen ({b} kWh W\u00e4rme); die W\u00e4rmepumpe heizte {c} h ({d} kWh)",
-        h_would: "Roost w\u00fcrde fordern (Vorlauf)", h_meas: "Vorlauf gemessen", h_heat: "W\u00e4rme geliefert", h_heat_would: "W\u00e4rme, die Roost fordern w\u00fcrde", h_off: "Roost: aus", pump: "W\u00e4rmepumpe",
+        h_would: "Roost w\u00fcrde fordern (Vorlauf)", h_meas: "Vorlauf gemessen", h_heat: "W\u00e4rme geliefert", h_heat_would: "W\u00e4rme, die Roost fordern w\u00fcrde", h_asked: "Roost forderte (Vorlauf)", h_heat_asked: "W\u00e4rme, die Roost forderte", h_off: "Roost: aus", pump: "W\u00e4rmepumpe",
         flow: "Vorlauf", off: "aus", sets: "Roost fordert (Vorlauf)", trim: "Plan {p}, {d}: die W\u00e4rmepumpe liefert {m} von {l} kW", now: "W\u00e4rmepumpe jetzt {v}", dhw: "W\u00e4rmepumpe macht Warmwasser", steer: "Steuerung",
         th: "Thermostat", ot: "OpenTherm", th_h: "Raumsollwert am Thermostat", ot_h: "Vorlauftemperatur \u00fcber die OpenTherm-Box",
-        flow_axis: "Vorlauf \u00b0C" , flow_word: "Vorlauf", bs_curve: "von Hand so eingestellt", bs_curve_ha_offline: "Home Assistant ist weg", bs_curve_no_command: "kein Befehl von Roost", bs_off: "Heizen ausgeschaltet", ot_set: "OpenTherm", fmin: "Niedrigster Vorlauf", fmax: "H\u00f6chster Vorlauf", mrun: "Mindestens an", moff: "Mindestens aus", starts: "Starts pro 24 h", nolimit: "keine Grenze", quiet: "Ruhezeit", qmax: "Leistung dann", q_on: "an", qoff: "aus", learned: "Von der W\u00e4rmepumpe gelernt", lq: "niedrigste Leistung", lk: "W\u00e4rmeabgabe", lstart: "Start", lcop: "Wirkungsgrad (COP) je kW weniger", lrest: "Pause nach einem Stopp", samples: "{n} Messungen", setting: "Einstellung {v}", relearn: "Neu lernen", relearn_sure: "Sicher? Nochmals tippen", st_master: "OpenTherm-Box", st_steered: "von Roost gesteuert", st_curve: "im Ersatzbetrieb (Ersatzheizkurve)", st_written: "zuletzt geschrieben {t}", st_follow: "f\u00e4llt Roost aus, heizt sie nach Roosts Kurve auf {room}", st_nofollow: "Ersatzheizkurve folgt Roost NICHT", planned_starts: "{n} Starts geplant (24 h)" },
+        flow_axis: "Vorlauf \u00b0C" , flow_word: "Vorlauf", bs_curve: "von Hand so eingestellt", bs_curve_ha_offline: "Home Assistant ist weg", bs_curve_no_command: "kein Befehl von Roost", bs_off: "Heizen ausgeschaltet", ot_set: "OpenTherm", fmin: "Niedrigster Vorlauf", fmax: "H\u00f6chster Vorlauf", mrun: "Mindestens an", moff: "Mindestens aus", starts: "Starts pro 24 h", dtmax: "Vorlauf \u00fcber R\u00fccklauf h\u00f6chstens", warnnf: "Hinweis, wenn die W\u00e4rmepumpe der Box nicht folgt", nf: "die W\u00e4rmepumpe heizt ohne Anforderung der Box: nach eigener Heizkurve?", nolimit: "keine Grenze", quiet: "Ruhezeit", qmax: "Leistung dann", q_on: "an", qoff: "aus", learned: "Von der W\u00e4rmepumpe gelernt", lq: "niedrigste Leistung", lk: "W\u00e4rmeabgabe", lstart: "Start", lcop: "Wirkungsgrad (COP) je kW weniger", lrest: "Pause nach einem Stopp", samples: "{n} Messungen", setting: "Einstellung {v}", relearn: "Neu lernen", relearn_sure: "Sicher? Nochmals tippen", st_master: "OpenTherm-Box", st_steered: "von Roost gesteuert", st_curve: "im Ersatzbetrieb (Ersatzheizkurve)", st_written: "zuletzt geschrieben {t}", st_follow: "f\u00e4llt Roost aus, heizt sie nach Roosts Kurve auf {room}", st_nofollow: "Ersatzheizkurve folgt Roost NICHT", planned_starts: "{n} Starts geplant (24 h)", planned_start: "{n} Start geplant (24 h)" },
   fr: { req_by: "par le bo\u00eetier OpenTherm", box: "bo\u00eetier {v}", progress: "{s} sur {S} mesures stables \u00b7 {n} sur {N} d\u00e9marrages", sum: "Observation, derni\u00e8res {r} : Roost chaufferait {a} h ({b} kWh de chaleur) ; la pompe a chauff\u00e9 {c} h ({d} kWh)",
-        h_would: "Roost demanderait (d\u00e9part)", h_meas: "d\u00e9part mesur\u00e9", h_heat: "chaleur fournie", h_heat_would: "chaleur que Roost demanderait", h_off: "Roost : arr\u00eat", pump: "pompe",
+        h_would: "Roost demanderait (d\u00e9part)", h_meas: "d\u00e9part mesur\u00e9", h_heat: "chaleur fournie", h_heat_would: "chaleur que Roost demanderait", h_asked: "Roost a demand\u00e9 (d\u00e9part)", h_heat_asked: "chaleur demand\u00e9e par Roost", h_off: "Roost : arr\u00eat", pump: "pompe",
         flow: "d\u00e9part", off: "arr\u00eat", sets: "Roost demande (d\u00e9part)", trim: "plan {p}, {d} : la pompe fournit {m} sur {l} kW", now: "pompe maintenant {v}", dhw: "la pompe fait l'eau chaude", steer: "Pilotage",
         th: "Thermostat", ot: "OpenTherm", th_h: "consigne de la pi\u00e8ce sur le thermostat", ot_h: "temp\u00e9rature de d\u00e9part via le bo\u00eetier OpenTherm",
-        flow_axis: "d\u00e9part \u00b0C" , flow_word: "d\u00e9part", bs_curve: "r\u00e9gl\u00e9 ainsi \u00e0 la main", bs_curve_ha_offline: "Home Assistant est absent", bs_curve_no_command: "aucun ordre de Roost", bs_off: "chauffage coup\u00e9", ot_set: "OpenTherm", fmin: "D\u00e9part minimal", fmax: "D\u00e9part maximal", mrun: "Marche minimale", moff: "Arr\u00eat minimal", starts: "D\u00e9marrages par 24 h", nolimit: "pas de limite", quiet: "Heures calmes", qmax: "Puissance alors", q_on: "activ\u00e9es", qoff: "arr\u00eat", learned: "Appris de la pompe", lq: "puissance minimale", lk: "\u00e9mission de chaleur", lstart: "d\u00e9marrage", lcop: "rendement (COP) par kW en moins", lrest: "repos apr\u00e8s un arr\u00eat", samples: "{n} mesures", setting: "r\u00e9glage {v}", relearn: "R\u00e9apprendre", relearn_sure: "S\u00fbr ? Touchez encore", st_master: "Bo\u00eetier OpenTherm", st_steered: "pilot\u00e9e par Roost", st_curve: "en secours (courbe de secours)", st_written: "\u00e9crit {t}", st_follow: "sans Roost, elle chauffe sur la courbe de Roost jusqu\u2019\u00e0 {room}", st_nofollow: "la courbe de secours ne suit PAS Roost", planned_starts: "{n} d\u00e9marrages pr\u00e9vus (24 h)" }
+        flow_axis: "d\u00e9part \u00b0C" , flow_word: "d\u00e9part", bs_curve: "r\u00e9gl\u00e9 ainsi \u00e0 la main", bs_curve_ha_offline: "Home Assistant est absent", bs_curve_no_command: "aucun ordre de Roost", bs_off: "chauffage coup\u00e9", ot_set: "OpenTherm", fmin: "D\u00e9part minimal", fmax: "D\u00e9part maximal", mrun: "Marche minimale", moff: "Arr\u00eat minimal", starts: "D\u00e9marrages par 24 h", dtmax: "D\u00e9part au-dessus du retour au plus", warnnf: "Avertir si la pompe ne suit pas le bo\u00eetier", nf: "la pompe chauffe sans demande du bo\u00eetier : sur sa propre courbe ?", nolimit: "pas de limite", quiet: "Heures calmes", qmax: "Puissance alors", q_on: "activ\u00e9es", qoff: "arr\u00eat", learned: "Appris de la pompe", lq: "puissance minimale", lk: "\u00e9mission de chaleur", lstart: "d\u00e9marrage", lcop: "rendement (COP) par kW en moins", lrest: "repos apr\u00e8s un arr\u00eat", samples: "{n} mesures", setting: "r\u00e9glage {v}", relearn: "R\u00e9apprendre", relearn_sure: "S\u00fbr ? Touchez encore", st_master: "Bo\u00eetier OpenTherm", st_steered: "pilot\u00e9e par Roost", st_curve: "en secours (courbe de secours)", st_written: "\u00e9crit {t}", st_follow: "sans Roost, elle chauffe sur la courbe de Roost jusqu\u2019\u00e0 {room}", st_nofollow: "la courbe de secours ne suit PAS Roost", planned_starts: "{n} d\u00e9marrages pr\u00e9vus (24 h)", planned_start: "{n} d\u00e9marrage pr\u00e9vu (24 h)" }
 };
 
 // Every number the card edits. lo/hi match the roost.set_settings schema (__init__.py); unit: deg, h (whole hours),
@@ -419,11 +423,13 @@ const SETS = {
   night_min: { lo: 5, hi: 25, step: 0.5, dec: 1, unit: "deg" },
   store_max: { lo: 15, hi: 28, step: 0.5, dec: 1, unit: "deg" },
   lowest_setpoint: { lo: 5, hi: 25, step: 0.5, dec: 1, unit: "deg" },
+  max_above_room: { lo: 0.5, hi: 3, step: 0.5, dec: 1, unit: "deg" },
   day_from: { lo: 0, hi: 23, step: 1, dec: 0, unit: "h" },
   day_to: { lo: 1, hi: 24, step: 1, dec: 0, unit: "h" },
   ot_min_flow: { ent: "min_flow_entity", ot: "min_flow", lo: 10, hi: 40, step: 0.5, dec: 1, unit: "deg" },   // the box owns it when it has one
   ot_max_flow: { ent: "max_flow_entity", ot: "max_flow", lo: 25, hi: 50, step: 0.5, dec: 1, unit: "deg" },
   ot_max_starts: { ot: "max_starts", lo: 0, hi: 24, step: 1, dec: 0, unit: "" },
+  ot_max_dt: { ent: "max_dt_entity", ot: "max_dt", lo: 0, hi: 15, step: 0.5, dec: 1, unit: " K" },   // the box owns it when it has one (1.10.0)
   ot_quiet_from: { ot: "quiet_from", lo: 0, hi: 23, step: 1, dec: 0, unit: "h", wrap: 24 },
   ot_quiet_to: { ot: "quiet_to", lo: 0, hi: 23, step: 1, dec: 0, unit: "h", wrap: 24 },
   ot_quiet_max: { ot: "quiet_max", lo: 0.5, hi: 10, step: 0.5, dec: 1, unit: "kW" },
@@ -447,7 +453,7 @@ const T2 = {
         n_heating: "Heating", n_hotwater: "Hot water", n_defrost: "Defrosting", n_idle: "Idle", n_lastran: "last ran {t}", n_pump: "Pump",
         n_saves: "Saves", n_costs: "Costs more", n_requested: "Requested", n_req_by: "by the thermostat", n_supply: "Out (supply)",
         n_return: "In (return)", n_dt: "\u0394T", n_above_req: "{d} above request", n_below_req: "{d} below request", n_back: "back from the house",
-        n_power: "{i} in \u2192 {o} heat", n_today: "Today", n_yday: "Yesterday", n_planned24: "Planned 24 h", n_runs: "{n} starts \u00b7 {m}",
+        n_power: "{i} in \u2192 {o} heat", n_today: "Today", n_yday: "Yesterday", n_planned24: "Planned 24 h", n_runs: "{n} starts \u00b7 {m}", n_run1: "{n} start \u00b7 {m}",
         n_ready_t: "Ready to steer.", n_ready_x: "Roost plans in shadow and does not touch the thermostat yet. Last night's self-check passed.",
         n_sets: "Roost sets", n_therm_now: "thermostat now {v}", n_next: "Next change", n_nochange: "no change planned",
         n_from: "from {t}", n_in6: "\u2192 {v} in 6 h",
@@ -493,7 +499,7 @@ const T2 = {
         n_heating: "Verwarmt", n_hotwater: "Warm water", n_defrost: "Ontdooit", n_idle: "Rust", n_lastran: "draaide {t}", n_pump: "Pomp",
         n_saves: "Bespaart", n_costs: "Duurder", n_requested: "Gevraagd", n_req_by: "door de thermostaat", n_supply: "Aanvoer",
         n_return: "Retour", n_dt: "\u0394T", n_above_req: "{d} boven de vraag", n_below_req: "{d} onder de vraag", n_back: "terug uit het huis",
-        n_power: "{i} erin \u2192 {o} warmte", n_today: "Vandaag", n_yday: "Gisteren", n_planned24: "Gepland 24 u", n_runs: "{n} starts \u00b7 {m}",
+        n_power: "{i} erin \u2192 {o} warmte", n_today: "Vandaag", n_yday: "Gisteren", n_planned24: "Gepland 24 u", n_runs: "{n} starts \u00b7 {m}", n_run1: "{n} start \u00b7 {m}",
         n_ready_t: "Klaar om te sturen.", n_ready_x: "Roost plant in schaduw en raakt de thermostaat nog niet aan. De zelftoets van vannacht is geslaagd.",
         n_sets: "Roost zet", n_therm_now: "thermostaat nu {v}", n_next: "Volgende wijziging", n_nochange: "geen wijziging gepland",
         n_from: "vanaf {t}", n_in6: "\u2192 {v} over 6 u",
@@ -582,7 +588,9 @@ class RoostCard extends HTMLElement {
     return out;
   }
 
-  getCardSize() { return 2 + (this._show("tiles") ? 1 : 0) + (this._show("chart") ? 3 : 0); }
+  disconnectedCallback() { this._nGone(); }
+
+  getCardSize() { return this._isNew() ? (this._config.compact ? 7 : 14) : 2 + (this._show("tiles") ? 1 : 0) + (this._show("chart") ? 3 : 0); }
   getGridOptions() { return { columns: 12, min_columns: 6 }; }
 
   _show(part) { return shows(this._config, part); }
@@ -621,7 +629,10 @@ class RoostCard extends HTMLElement {
   _money(v, digits) {
     if (v === null || v === undefined || isNaN(v)) return "\u2014";
     const cur = (this._hass && this._hass.config && this._hass.config.currency) || "EUR";
-    try { return cashFmt(this._locale(), cur, digits).format(Number(v)); } catch (e) { return fmt(v, digits === undefined ? 2 : digits); }
+    try {      // the minus before the currency: Dutch writes "\u20ac -0,66", easily read as a dash
+      const f = cashFmt(this._locale(), cur, digits), t = f.format(Math.abs(Number(v)));
+      return Number(v) < 0 && t !== f.format(0) ? "\u2212\u2060" + t : t;   // u2060: no line break after the minus
+    } catch (e) { return fmt(v, digits === undefined ? 2 : digits); }
   }
 
   // The other Roost entities of the same entry, found through the entity registry by their translation key.
@@ -649,7 +660,7 @@ class RoostCard extends HTMLElement {
 
   _shell() {
     if (this._card && this._card.parentNode === this.shadowRoot) return this._card;
-    this.shadowRoot.innerHTML = `${this._style()}<ha-card></ha-card>`;
+    this.shadowRoot.innerHTML = `${this._style()}${this._nStyle()}<ha-card></ha-card>`;
     this._card = this.shadowRoot.querySelector("ha-card");
     // the plan graph is drawn in the card's own pixels (text stays its size on a wide dashboard): draw again when the
     // width changes clearly
@@ -669,6 +680,10 @@ class RoostCard extends HTMLElement {
     c.addEventListener("pointermove", (ev) => this._onScrub(ev));
     c.addEventListener("pointerdown", (ev) => this._onScrub(ev));
     c.addEventListener("touchmove", (ev) => this._onScrub(ev), { passive: true });
+    c.addEventListener("pointerup", (ev) => this._nDrop(ev));
+    c.addEventListener("pointercancel", (ev) => this._nDrop(ev));
+    c.addEventListener("lostpointercapture", (ev) => this._nDrop(ev));   // after pointerup nothing is left to drop
+    c.addEventListener("pointerout", (ev) => this._nOut(ev));
     return c;
   }
 
@@ -684,11 +699,15 @@ class RoostCard extends HTMLElement {
     const st = this._hass.states[this._config.entity];
     if (!st || st.state === "unavailable" || st.state === "unknown") {
       this._clickable = false;
+      this._shell().classList.remove("new");
       morph(this._shell(), `<div class="na" data-k="na">${st ? this._t("unavailable") : this._t("pick")}</div>`);
       return;
     }
     const a = st.attributes;
     this._settle(a);
+    const fresh = this._isNew();
+    this._shell().classList.toggle("new", fresh);
+    if (fresh) { this._clickable = true; morph(this._shell(), this._nBody(st, a)); return; }
     const mode = a.mode || "shadow";
     const paused = a.paused_until && new Date(a.paused_until) > new Date();
     const canMode = !!this._siblings().mode;
@@ -701,7 +720,7 @@ class RoostCard extends HTMLElement {
     const segv = (v, l) => `<span data-v="${v}" class="${this._view === v ? "on" : ""}" role="button" tabindex="0">${this._t(l)}</span>`;
     const seg = hist ? `<div class="seg tabs" data-k="seg">${segv("plan", "ahead")}${segv("table", "tab_table")}${segv("history", "back")}<span data-v="energy" class="${this._view === "energy" ? "on" : ""}" role="button" tabindex="0">${this._et("tab")}</span></div>` : "";
     const gear = `<button class="setgear${this._open === "settings" ? " on" : ""}" aria-label="${this._t("n_settings")}" title="${this._t("n_settings")}" aria-expanded="${this._open === "settings"}"><ha-icon icon="mdi:tune-variant"></ha-icon></button>`;
-    let html = `<div class="head" data-k="head"><div class="ico" title="${this._t("go_integration")}"><ha-icon icon="mdi:bird"></ha-icon></div>` +
+    let html = `<div class="head" data-k="head"><div class="ico" title="${this._t("go_integration")}">${ROOST_ICON}</div>` +
       `<div class="ht"><div class="tt">${this._esc(title)}</div><div class="sub">${reason}</div></div>${gear}</div>`;
     const ready = this._sib("ready");
     html += this._alerts(a);
@@ -764,9 +783,11 @@ class RoostCard extends HTMLElement {
   }
 
   _curveView() {
-    const s = this._sib("heating_curve"), a0 = s && s.attributes;
-    if (!a0 || !a0.points || !a0.points.length) return `<div class="cview"><div class="na">${this._ct("none")}</div></div>`;
-    const room = this._curveRoom !== undefined ? this._curveRoom : nn(a0.room, 20);
+    const s = this._sib("heating_curve"), at = s && s.attributes;
+    if (!at || !at.points || !at.points.length) return `<div class="cview"><div class="na">${this._ct("none")}</div></div>`;
+    // "room" is the comfort now (the OpenTherm box takes it); the points are for "curve_room" (worked out at night)
+    const a0 = at.curve_room !== undefined && at.curve_room !== null ? Object.assign({}, at, { room: at.curve_room }) : at;
+    const room = this._curveRoom !== undefined ? this._curveRoom : nn(at.room, 20);
     const a = Math.abs(room - nn(a0.room, 20)) < 0.01 ? a0 : this._curveFor(a0, room);
     const tile = (label, v, unit, sub) => `<div class="tile htile"><div class="tl">${label}</div><div class="tv">${v}<span>${unit}</span></div><div class="ts">${sub}</div></div>`;
     const pts = a.points.filter((p) => p[1] !== null && p[1] !== undefined);
@@ -933,6 +954,7 @@ class RoostCard extends HTMLElement {
     let tag = "", tcls = "";
     if (paused) { tag = this._fill("n_left", { t: this._left(a.paused_until) }); tcls = "amber"; }
     else if (away) { tag = this._fill("n_until", { t: this._when(a.away_until) }); tcls = "info"; }
+    else if (a.warm_to !== null && a.warm_to !== undefined) { tag = this._fill("n_warm", { sp: this._num(a.warm_to, 1) + DEG, t: this._when(a.warm_until) }); tcls = "amber"; }
     else if (mode === "shadow" && ready) { tag = this._t(ready.state === "on" ? "n_ready" : "n_learning"); tcls = ready.state === "on" ? "good" : "mute"; }
     const ml = this._t(paused ? "paused" : (away ? "st_away" : mode));
     out.push(pl("mode", "mode", `<span class="ml">${ml}</span>${tag ? `<span class="tag ${tcls}"><i></i>${tag}</span>` : ""}` +
@@ -1018,16 +1040,24 @@ class RoostCard extends HTMLElement {
           `${pu.cop !== null && pu.cop !== undefined ? ` (COP ${this._num(pu.cop, 1)})` : ""}</div>`;
       }
     }
+    // the electric element in the indoor unit: only when it is on, or ran today or yesterday
+    const el = a.heater;
+    if (el && (el.on || el.today_min > 0 || el.yesterday_min > 0)) {
+      const day = (l, m, k, c) => (m > 0 ? `${this._et(l)} ${this._dur(m)}${k >= 0.05 ? ` (${this._num(k, 1)} kWh, ${this._money(c)})` : ""}` : "");
+      html += `<div class="pline" data-k="heater"><b>${this._et("el")}</b> \u00b7 ` + [el.on ? `<b class="o">${this._et("el_on")}</b>` : "",
+        day("el_today", el.today_min, el.today_kwh, el.today_cost), day("el_yday", el.yesterday_min, el.yesterday_kwh, el.yesterday_cost)]
+        .filter(Boolean).join(" \u00b7 ") + `</div>`;
+    }
     html += `<div class="bx3">` +
-      `<div><div class="bl">${this._t("n_today")}</div><div class="bm">${this._fill("n_runs", { n: nn(t.starts, 0), m: this._dur(t.minutes) })}` +
+      `<div><div class="bl">${this._t("n_today")}</div><div class="bm">${this._fill(t.starts === 1 ? "n_run1" : "n_runs", { n: nn(t.starts, 0), m: this._dur(t.minutes) })}` +
       `</div>${cost && !isNaN(parseFloat(cost.state)) ? `<div class="bs">${this._et("cost_today")} ${this._money(parseFloat(cost.state))}</div>` : ""}</div>` +
-      `<div><div class="bl">${this._t("n_yday")}</div><div class="bm">${this._fill("n_runs", { n: nn(y.starts, "\u2014"), m: this._dur(y.minutes) })}</div></div>` +
+      `<div><div class="bl">${this._t("n_yday")}</div><div class="bm">${this._fill(y.starts === 1 ? "n_run1" : "n_runs", { n: nn(y.starts, "\u2014"), m: this._dur(y.minutes) })}</div></div>` +
       `<div><div class="bl">${this._t("n_planned24")}</div><div class="bm">${a.kwh_24h === null || a.kwh_24h === undefined ? "\u2014" : this._num(a.kwh_24h, 1) + " kWh"}</div></div></div>`;
     return `<div class="panel heat">${html}</div>`;
   }
   _ctrlPanel(a) {
     const c = this._ctrlState(a), ch = c.check || {};
-    const nm = (k) => this._t("c_" + k) || k;
+    const nm = (k) => (k === "unknown" ? this._t("c_title") : this._t("c_" + k) || k);
     let head, line, cls = "info", icon = "mdi:check";
     if (c.mis) {
       cls = "amber"; icon = "mdi:alert-outline";
@@ -1112,13 +1142,15 @@ class RoostCard extends HTMLElement {
   _settingsAll(a) {
     const c = { set: a.control_method || null, at: a.control_reported_at || null };
     // how the pump is controlled: as it reports it; only the Weheat app changes it
-    const ctrl = `<div class="sec">${this._t("c_title")}</div>` + (c.set ?
+    const cs = this._ctrlState(a);
+    const ctrl = `<div class="sec">${this._t("c_title")}</div>` + (cs.ot && !c.set ?   // Roost itself, through its box
+      `<div class="pline"><b>${this._t("c_roost")}</b> \u00b7 ${this._t(cs.fallback ? "c_ot_fallback" : (cs.steering ? "c_ot_follows" : "c_ot_idle"))}</div>` : (c.set ?
       `<div class="pline"><b>${this._t("c_" + c.set) || this._esc(c.set)}</b> \u00b7 ${this._fill("c_weheat_at", { t: this._when(c.at) })}</div>` :
-      `<div class="pline">${this._t("c_noreport")}</div>`) + `<div class="pline mute">${this._t("c_app")}</div>`;
+      `<div class="pline">${this._t("c_noreport")}</div>`) + `<div class="pline mute">${this._t("c_app")}</div>`) + this._steerSettings(a);
     const sensors = `<div class="sec">${this._t("n_sensors_t")}</div><div class="pline">${this._t(a.pump ? "n_sensors_ok" : "n_sensors_none")}</div>`;
     const conf = `<div class="prow sep"><span class="pline grow">${this._t("n_configure")}</span><button class="pbtn ghost week-settings">${this._t("n_open")}</button></div>`;
     return `<div class="panel set"><div class="prow"><div class="phead big">${this._t("n_settings")}</div><button class="pbtn" data-open="settings">${this._t("n_done")}</button></div>` +
-      `<div class="sec">${this._t("s_comfort_t")}</div>${this._settingsPanel(a)}${ctrl}${sensors}${conf}</div>`;
+      `<div class="sec">${this._t("s_comfort_t")}</div>${this._settingsPanel(a)}${ctrl}${sensors}${conf}<div class="prow sep"></div>${this._designRow()}</div>`;
   }
   _hourPanel(a) {
     const i = this._sel;
@@ -1196,10 +1228,10 @@ class RoostCard extends HTMLElement {
       <div class="tile rtile ${warm}"><div class="tl"><ha-icon icon="mdi:home-thermometer-outline"></ha-icon>${this._t("room")}</div>
         <div class="tv big">${this._num(a.room, 1)}<span>${DEG}</span></div>${this._spark(a)}
         <div class="ts">${r6 === null ? `${this._t("stored")} ${fmt(a.storage_kwh, 1)} kWh` : this._fill("n_in6", { v: this._num(r6, 1) + "\u00b0" })}</div></div>
-      ${a.opentherm ? `<div class="tile plan therm nolink"><div class="tl"><ha-icon icon="mdi:bird"></ha-icon>${this._ot("sets")}</div>
+      ${a.opentherm ? `<div class="tile plan therm nolink"><div class="tl">${ROOST_ICON}${this._ot("sets")}</div>
         <div class="tv big">${parseFloat(st.state) > 0 ? `${this._num(parseFloat(st.state), 1)}<span>${DEG}</span>` : this._ot("off")}</div>
         ${this._otNow(a, parseFloat(st.state)).split(" \u00b7 ").map((x) => `<div class="ts">${x}</div>`).join("")}</div>` :
-      `<div class="tile plan therm${a.thermostat_entity ? "" : " nolink"}"><div class="tl"><ha-icon icon="mdi:bird"></ha-icon>${this._t("n_sets")}</div>
+      `<div class="tile plan therm${a.thermostat_entity ? "" : " nolink"}"><div class="tl">${ROOST_ICON}${this._t("n_sets")}</div>
         <div class="tv big">${this._num(parseFloat(st.state), 1)}<span>${DEG}</span></div>
         <div class="ts">${this._fill("n_therm_now", { v: this._num(a.thermostat, 1) + "\u00b0" })}</div></div>`}
       <div class="tile nxt"><div class="tl"><ha-icon icon="mdi:clock-outline"></ha-icon>${this._t("n_next")}</div>${nxt}</div>
@@ -1230,7 +1262,7 @@ class RoostCard extends HTMLElement {
   }
   // ---------------------------------------------------------------- the weekly comfort periods, edited in the card
   _weekDraft(a) {
-    if (!this._wk) {
+    if (!this._wk || !this._wkEdit) {      // without a change of one's own: what Roost has now
       const src = a.comfort_week || {}, from = nn(a.day_from, 7) * 60, to = nn(a.day_to, 22) * 60;
       this._wk = {};
       WEEKDAYS.forEach((d) => {
@@ -1268,7 +1300,7 @@ class RoostCard extends HTMLElement {
   }
   _saveWeek(data) {
     const done = (ok, e) => { this._wkMsg = { ok, text: ok ? this._t("w_saved") : this._fill("w_err", { e: (e && e.message) || e || "" }) }; this._render(); };
-    Promise.resolve(this._hass.callService("roost", "set_settings", data)).then(() => { this._wk = null; this._wkOpen = false; done(true); }, (e) => done(false, e));
+    Promise.resolve(this._hass.callService("roost", "set_settings", data)).then(() => { this._wk = null; this._wkEdit = false; this._wkOpen = false; done(true); }, (e) => done(false, e));
   }
 
   _chart(a) {
@@ -1386,7 +1418,7 @@ class RoostCard extends HTMLElement {
   _taps() {
     const st = () => this._hass.states[this._config.entity], at = () => (st() ? st().attributes : {});
     const draw = () => this._render();
-    return [
+    return (this._isNew() ? this._nTaps(at) : []).concat([
       [".seg.tabs span[data-v]", (el) => { this._view = el.dataset.v; draw(); }],
       [".rng span[data-r]", (el) => { this._range = parseInt(el.dataset.r, 10); draw(); }],
       [".erng span[data-ep]", (el) => { this._ePer = el.dataset.ep; this._eOpen = null; this._eErrAt = 0; draw(); }],
@@ -1414,15 +1446,15 @@ class RoostCard extends HTMLElement {
         if (m === "resume") this._call("roost", "resume", {});
         else if (m === "pause") this._call("roost", "pause", { hours: 2 });
         else if (m === "home") this._call("roost", "home", {});
+        else if (m === "warm_end") this._call("roost", "warm_up_end", {});
         else this._call("select", "select_option", { entity_id: this._siblings().mode, option: m });
         this._open = null; this._armed = null; draw();
       }],
-      [".head .ico, .week-settings", () => {
-        window.history.pushState(null, "", "/config/integrations/integration/roost");
-        window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
-      }],
+      [".head .ico, .week-settings", () => this._goIntegration()],
+      ["[data-design]", (el) => this._setDesign(el.dataset.design)],
       [".tile.therm:not(.nolink)", () => this._moreInfo(at().thermostat_entity)],   // the thermostat's own dialog
       [".mini[data-away]", (el) => { this._call("roost", "away", { days: parseFloat(el.dataset.away) }); this._open = null; draw(); }],
+      [".mini[data-warm]", (el) => { this._call("roost", "warm_up", { temperature: parseFloat(el.dataset.warm), hours: 2 }); this._open = null; draw(); }],
       [".calpill", () => { this._calOpen = !this._calOpen; this._calDay = null; draw(); }],
       [".cd[data-day]", (el) => {
         if (!el.classList.contains("bad")) return;
@@ -1433,6 +1465,10 @@ class RoostCard extends HTMLElement {
       [".mini[data-otquiet]", () => {
         const o = at().opentherm, p = this._pend && this._pend.ot_quiet;
         if (o) this._setTo("ot_quiet", !(p && !p.err ? p.v : !!o.quiet_on), true);
+      }],
+      [".mini[data-otwarn]", () => {
+        const o = at().opentherm, p = this._pend && this._pend.ot_warn_not_following;
+        if (o) this._setTo("ot_warn_not_following", !(p && !p.err ? p.v : o.warn_not_following !== false), true);
       }],
       [".mini[data-otrelearn]", () => {
         if (this._armed !== "relearn") {
@@ -1453,18 +1489,18 @@ class RoostCard extends HTMLElement {
       }],
       // the weekly comfort periods: a draft in the card until Save
       [".wrow[data-wd]", (el) => { this._wkDay = parseInt(el.dataset.wd, 10); draw(); }],
-      ["[data-wdel]", (el) => { this._weekDraft(at())[WEEKDAYS[this._wkDay]].splice(parseInt(el.dataset.wdel, 10), 1); this._wkMsg = null; draw(); }],
+      ["[data-wdel]", (el) => { this._weekDraft(at())[WEEKDAYS[this._wkDay]].splice(parseInt(el.dataset.wdel, 10), 1); this._wkEdit = true; this._wkMsg = null; draw(); }],
       ["[data-wadd]", () => {
         const list = this._weekDraft(at())[WEEKDAYS[this._wkDay]];
         const last = list.length ? Math.max.apply(null, list.map((p) => (p[1] > p[0] ? p[1] : 1440))) : 7 * 60;
         if (last >= 1380) return;                 // the day is full to midnight: no room for another period
         const s = last + 60;
-        list.push([s, Math.min(1440, s + 120)]); list.sort((x, y) => x[0] - y[0]); this._wkMsg = null; draw();
+        list.push([s, Math.min(1440, s + 120)]); list.sort((x, y) => x[0] - y[0]); this._wkEdit = true; this._wkMsg = null; draw();
       }],
       ["[data-wcopy]", (el) => {
         const wk = this._weekDraft(at()), src = wk[WEEKDAYS[this._wkDay]], to = { wd: [0, 1, 2, 3, 4], we: [5, 6], all: [0, 1, 2, 3, 4, 5, 6] }[el.dataset.wcopy];
         to.forEach((i) => { if (i !== this._wkDay) wk[WEEKDAYS[i]] = src.map((p) => [p[0], p[1]]); });
-        this._wkMsg = null; draw();
+        this._wkEdit = true; this._wkMsg = null; draw();
       }],
       ["[data-wmode]", (el) => {
         const on = el.dataset.wmode === "1", a = at();
@@ -1477,7 +1513,11 @@ class RoostCard extends HTMLElement {
         const i = this._scrubPlan(ev);
         if (i !== null) { this._sel = this._sel === i ? null : i; draw(); }
       }],
-    ];
+    ]);
+  }
+  _goIntegration() {
+    window.history.pushState(null, "", "/config/integrations/integration/roost");
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
   // Parts of the card that do something of their own: a tap there never opens the more-info dialog
   _onTap(ev) {
@@ -1487,7 +1527,7 @@ class RoostCard extends HTMLElement {
       const el = t.closest(r[0]);
       if (el && this._card.contains(el)) { ev.stopPropagation(); r[1](el, ev); return; }
     }
-    if (!this._clickable || t.closest(".chart, .seg, .hlog, .rep, .curve, .cview, .ico, .mmenu, .ptable, .tile.plan, .tile.therm, " +
+    if (!this._clickable || this._isNew() || t.closest(".chart, .seg, .hlog, .rep, .curve, .cview, .ico, .mmenu, .ptable, .tile.plan, .tile.therm, " +
         "button, input, label, .cal, .week, .pills, .panel, .alert, .hpanel")) return;
     this._moreInfo(this._config.entity);
   }
@@ -1499,6 +1539,7 @@ class RoostCard extends HTMLElement {
   }
   _onKey(ev) {
     const t = ev.target;
+    if (this._isNew() && this._nKey(ev)) return;
     if (t && t.matches && t.matches(".seg span[data-v], .rng span[data-r], .erng span[data-ep], .etab .er[data-es]") && (ev.key === "Enter" || ev.key === " ")) {
       ev.preventDefault(); this._onTap(ev); return;
     }
@@ -1520,6 +1561,8 @@ class RoostCard extends HTMLElement {
     if (t.matches("input.num")) {
       if (t.dataset.cancel) return;
       this._setTo(t.dataset.num, parseNum(t.value), true);
+    } else if (t.matches("input[data-nuntil]")) {      // away until: a date and time
+      this._until = t.value; this._render();
     } else if (t.matches("input[data-wt]")) {          // a time in the weekly periods (HH:MM, quarter hours)
       const [j, k] = t.dataset.wt.split(":").map((x) => parseInt(x, 10)), m = /^(\d{1,2}):(\d{2})/.exec(t.value || "");
       const st = this._hass.states[this._config.entity], p = m && this._weekDraft(st ? st.attributes : {})[WEEKDAYS[this._wkDay]][j];
@@ -1527,7 +1570,7 @@ class RoostCard extends HTMLElement {
       let v = Math.round((parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) / 15) * 15;
       if (k === 1 && v === 0) v = 1440;                // until midnight
       if (v !== p[1 - k] % 1440 && !(k === 1 && v === p[0])) p[k] = v % (k === 0 ? 1440 : 1441);
-      this._wkMsg = null; this._render();
+      this._wkEdit = true; this._wkMsg = null; this._render();
     }
   }
   _onBlur(ev) {
@@ -1540,9 +1583,13 @@ class RoostCard extends HTMLElement {
     const d = ev.target;
     if (!d || d.tagName !== "DETAILS") return;
     if (d.classList.contains("tday")) this._tblOpen = Object.assign({}, this._tblOpen, { [d.dataset.day]: d.open });
+    else if (d.classList.contains("nd") && !!(this._nOpen || {})[d.dataset.nd] !== d.open) {   // a folded part of the new design
+      this._nOpen = Object.assign({}, this._nOpen, { [d.dataset.nd]: d.open }); this._render();
+    }
   }
   _onScrub(ev) {
     const t = ev.target;
+    if (this._isNew() && (this._drag || (t && t.closest && t.closest(".nhit, .nth, .nwh")))) { this._nPointer(ev); return; }
     if (!t || !t.closest || !t.closest(".hit")) return;
     // a finger or mouse sends many moves per frame: handle only the last one of each frame
     const hist = !!t.closest(".hchart"), x = ev.touches && ev.touches.length ? ev.touches[0].clientX : ev.clientX;
@@ -1659,7 +1706,7 @@ class RoostCard extends HTMLElement {
     Object.keys(pend).forEach((k) => {
       const p = pend[k];
       if (p.err || !p.sent) return;
-      const cur = k === "ot_quiet" ? !!(a.opentherm && a.opentherm.quiet_on) : (k === "control" ? a.control : (this._spec(k, a) || {}).cur);
+      const cur = k === "ot_quiet" ? !!(a.opentherm && a.opentherm.quiet_on) : k === "ot_warn_not_following" ? !!(a.opentherm && a.opentherm.warn_not_following !== false) : (k === "control" ? a.control : (this._spec(k, a) || {}).cur);
       if (cur === p.v || (typeof cur === "number" && Math.abs(cur - p.v) < 1e-6)) delete pend[k];
       else if (Date.now() - p.at > 20000) {
         this._fail(k, this._st("unconfirmed"));
@@ -1699,28 +1746,40 @@ class RoostCard extends HTMLElement {
       `<small>${this._armed === m ? this._t("mo_sure") : this._t("mh_" + m)}</small></button>`;
     return `<div class="mmenu">${paused ? `<button class="mopt" data-m="resume"><b>${this._t("mo_resume")}</b><small>&nbsp;</small></button>` : ""}` +
       `${opt("off")}${opt("shadow")}${opt("active")}${mode === "active" && !paused ? opt("pause") : ""}` +
+      (mode === "active" ? (a.warm_to !== null && a.warm_to !== undefined
+        ? `<button class="mopt" data-m="warm_end"><b>${this._t("mo_warm_end")}</b><small>${this._fill("mh_warm_end", { sp: this._num(a.warm_to, 1) + DEG, t: this._when(a.warm_until) })}</small></button>`
+        : `<div class="mrow"><b>${this._t("mo_warm")}</b><span>${[0.5, 1, 1.5, 2].map((d) => Math.round((Math.max(a.comfort || 20, nn(a.room, 0)) + d) * 2) / 2)
+            .map((v) => `<button class="mini" data-warm="${v}">${this._num(v, 1)}${DEG}</button>`).join("")}</span>` +
+          `<small>${this._t("mh_warm")}</small></div>`) : "") +
       (mode === "active" ? (away ? `<button class="mopt" data-m="home"><b>${this._t("mo_home")}</b><small>${this._t("mh_home")}</small></button>`
         : `<div class="mrow"><b>${this._t("mo_away")}</b><span>${[1, 3, 7].map((d) => `<button class="mini" data-away="${d}">${this._t("away_" + d)}</button>`).join("")}</span>` +
           `<small>${this._t("mh_away").replace("{min}", this._num(16, 0))}</small></div>`) : "") +
       `</div>`;
   }
 
-  // All of Roost's own settings (the same as Configure -> Comfort): each typed or stepped, saved at once
-  _settingsPanel(a) {
+  // What Roost steers with (where both are possible) and the OpenTherm box's own settings
+  _steerSettings(a) {
     const pc = this._pend && this._pend.control, control = pc && !pc.err ? pc.v : a.control;
     const cc = a.control_choices || {};
     const steer = cc.opentherm && cc.thermostat ? `<div class="srow" data-k="s-control"><span class="sl">${this._ot("steer")}` +
       `${pc && pc.err ? `<small class="serr">${this._esc(pc.err)}</small>` : ""}</span><span class="stp">` +
       ["thermostat", "opentherm"].map((c) => `<button class="mini wide${control === c ? " on" : ""}" data-control="${c}" title="${this._ot(c === "opentherm" ? "ot_h" : "th_h")}">` +
         `${this._ot(c === "opentherm" ? "ot" : "th")}</button>`).join("") + `</span></div>` : "";
+    const ot = this._otSettings(a);
+    return steer || ot ? `<div class="spanel" data-k="steer">${steer}${ot}</div>` : "";
+  }
+  // All of Roost's own settings (the same as Configure -> Comfort): each typed or stepped, saved at once
+  _settingsPanel(a) {
+    const pc = this._pend && this._pend.control, control = pc && !pc.err ? pc.v : a.control;
     const hours = a.weekly_comfort ? "" : this._numRow("day_from", a, this._st("from")) + this._numRow("day_to", a, this._st("to"));
     // the comfort range first (at least, may warm up to), then eco outside the comfort hours, the hours, and the hard
     // floor last: it follows comfort down by itself (comfort.normalise)
-    return `<div class="spanel" data-k="spanel">` + steer + this._otSettings(a) + this._rangeLine(a, control) +
+    return `<div class="spanel" data-k="spanel">` + this._rangeLine(a, control) +
       this._numRow("comfort", a, this._t("s_comfort")) + this._numRow("store_max", a, this._t("s_store")) +
       this._numRow("night_min", a, this._t("s_night_min")) + hours + this._weekEditor(a) + this._numRow("day_min", a, this._t("s_day_min")) +
       // the lowest thermostat setting does nothing over OpenTherm (no thermostat is set): only shown for the thermostat
-      (control === "opentherm" ? "" : this._numRow("lowest_setpoint", a, this._t("s_lowest"))) + `</div>`;
+      (control === "opentherm" ? "" : this._numRow("lowest_setpoint", a, this._t("s_lowest")) +
+        (a.hybrid ? "" : this._numRow("max_above_room", a, this._t("s_above")))) + `</div>`;   // a hybrid: fixed 0.5
   }
 
   // "Comfort 20-22  degC | warm at 07:00 | outside that at least 18  degC | box on fallback 20  degC": the range in one line
@@ -1753,23 +1812,32 @@ class RoostCard extends HTMLElement {
   _learnProgress(o) {
     const L = o.learned || {}, need = o.learn_need;
     if (!need) return this._ot("samples").replace("{n}", o.samples || 0);
-    return this._ot("progress").replace("{s}", nn(L.steady, 0)).replace("{S}", need.steady).replace("{n}", nn(L.starts, 0)).replace("{N}", need.starts);
+    // enough samples: only how many ("159 of 72" reads like an error)
+    let t = this._ot("progress");
+    if (nn(L.steady, 0) >= need.steady) t = t.replace(/\{s\} \S+ \{S\}/, "{s}");
+    if (nn(L.starts, 0) >= need.starts) t = t.replace(/\{n\} \S+ \{N\}/, "{n}");
+    return t.replace("{s}", nn(L.steady, 0)).replace("{S}", need.steady).replace("{n}", nn(L.starts, 0)).replace("{N}", need.starts);
   }
   // OpenTherm: the gateway's state, flow limits, minimum on/off (on the gateway), starts, quiet hours, what was learned
   _otSettings(a) {
     const o = a.opentherm;
     if (!o) return "";
     const pq = this._pend && this._pend.ot_quiet, quiet = pq && !pq.err ? pq.v : !!o.quiet_on;
+    const pw = this._pend && this._pend.ot_warn_not_following, warn = pw && !pw.err ? pw.v : o.warn_not_following !== false;
     const t = o.last_write ? this._hour(new Date(o.last_write)) : "\u2013";
     const stat = `${o.steering ? this._ot("st_steered") : this._ot("st_curve")} \u00b7 ${this._ot("st_written").replace("{t}", t)}` +
       (o.follow_curve === null || o.follow_curve === undefined ? "" : ` \u00b7 ${o.follow_curve ? this._ot("st_follow").replace("{room}", this._num(a.comfort, 1) + DEG) : this._ot("st_nofollow")}`) +
-      (o.starts_planned === null || o.starts_planned === undefined ? "" : ` \u00b7 ${this._ot("planned_starts").replace("{n}", o.starts_planned)}`);
+      (o.starts_planned === null || o.starts_planned === undefined ? "" : ` \u00b7 ${this._ot(o.starts_planned === 1 ? "planned_start" : "planned_starts").replace("{n}", o.starts_planned)}`) +
+      (o.not_following ? ` \u00b7 <b class="serr">${this._ot("nf")}</b>` : "");
     const L = o.learned || {}, lr = (k, v, unit, setv) => `<span>${this._ot(k)} <b>${v === null || v === undefined ? "\u2013" : this._num(v, 2) + unit}</b>` +
       `${setv !== undefined && (v === null || v === undefined) ? ` <small>(${this._ot("setting").replace("{v}", this._num(setv, 1) + unit)})</small>` : ""}</span>`;
     return `<div class="otset" data-k="otset"><div class="ots"><b>${this._ot("ot_set")}</b> \u00b7 ${this._ot("st_master")}: ${stat}</div>` +
       this._numRow("ot_min_flow", a, this._ot("fmin")) + this._numRow("ot_max_flow", a, this._ot("fmax")) +
       this._numRow("ot_min_run", a, this._ot("mrun")) + this._numRow("ot_min_off", a, this._ot("moff")) +
       this._numRow("ot_max_starts", a, `${this._ot("starts")} (0 = ${this._ot("nolimit")})`) +
+      this._numRow("ot_max_dt", a, `${this._ot("dtmax")} (0 = ${this._ot("nolimit")})`) +
+      `<div class="srow" data-k="s-ot_warn_not_following"><span class="sl">${this._ot("warnnf")}${pw && pw.err ? `<small class="serr">${this._esc(pw.err)}</small>` : ""}</span>` +
+      `<span class="stp"><button class="mini wide${warn ? " on" : ""}" data-otwarn="1" aria-pressed="${!!warn}">${warn ? this._ot("q_on") : this._ot("qoff")}</button></span></div>` +
       `<div class="srow" data-k="s-ot_quiet"><span class="sl">${this._ot("quiet")}${pq && pq.err ? `<small class="serr">${this._esc(pq.err)}</small>` : ""}</span>` +
       `<span class="stp"><button class="mini wide${quiet ? " on" : ""}" data-otquiet="1" aria-pressed="${!!quiet}">${quiet ? this._ot("q_on") : this._ot("qoff")}</button></span></div>` +
       (quiet ? this._numRow("ot_quiet_from", a, this._st("q_from")) + this._numRow("ot_quiet_to", a, this._st("q_to")) +
@@ -1836,7 +1904,7 @@ class RoostCard extends HTMLElement {
         `<div class="tw">${f.why ? this._why(f.why[0], f.why[1], "") : ""}</div></div>`;
       prev = f.sp;
     });
-    return `<div class="tsec">${this._t("next24")}</div><div class="tr th"><span>${this._t("t_time")}</span><span>${this._t("t_set")}</span>` +
+    return `<div class="tsec">${this._t("next24")}</div><div class="tr th"><span>${this._t("t_time")}</span><span>${a.opentherm ? this._et("flow") : this._t("t_set")}</span>` +
       `<span>${this._t("t_room")} ${this._t("t_exp")}</span><span>${this._t("price")}</span><span>kWh</span></div>${rows}`;
   }
   _tableBack() {
@@ -1855,7 +1923,7 @@ class RoostCard extends HTMLElement {
       const ds = (d.days || {})[day];
       const open = this._tblOpen && this._tblOpen[day] !== undefined ? this._tblOpen[day] : day === today;
       const label = day === today ? this._t("t_today") : new Date(day + "T12:00:00").toLocaleDateString(this._locale(), { weekday: "short", day: "numeric", month: "short" });
-      const sum = ds ? ` <span>${this._money(ds.cost)}${ds.saving !== undefined && ds.saving !== null ? ` \u00b7 ${this._t("h_saving")} ${this._money(ds.saving)}` : ""}` +
+      const sum = ds ? ` <span>${this._t("t_heating")} ${this._money(ds.cost)}${ds.saving !== undefined && ds.saving !== null ? ` \u00b7 ${this._t("h_saving")} ${this._money(ds.saving)}` : ""}` +
         `${ds.pred_mae !== null && ds.pred_mae !== undefined ? ` \u00b7 ${this._t("h_pred")} \u00b1${this._num(ds.pred_mae, 1)}` : ""}</span>` : "";
       let loss = "";
       if (ds && ds.quality && !ds.quality.valid) {
@@ -1881,7 +1949,7 @@ class RoostCard extends HTMLElement {
           `<div class="tw">${f.reason ? this._why(f.reason, f.args || {}, "") : ""}${marks}</div></div>`;
       });
       html += `<details class="tday" data-day="${day}"${open ? " open" : ""}><summary><b>${label}</b>${sum}</summary>${loss}${this._srcLine(hs)}` +
-        `<div class="tr th"><span>${this._t("t_time")}</span><span>${this._t("t_set")}</span><span>${this._t("t_room")}</span>` +
+        `<div class="tr th"><span>${this._t("t_time")}</span><span>${hs.every((h) => h.ot) ? this._et("flow") : this._t("t_set")}</span><span>${this._t("t_room")}</span>` +
         `<span>${this._t("price")}</span><span>kWh</span></div>${rows}</details>`;
     });
     return html;
@@ -2196,10 +2264,12 @@ class RoostCard extends HTMLElement {
     const last = s.hours[s.hours.length - 1];
     // the legend names what is drawn: a period can hold thermostat hours and OpenTherm hours
     const th = s.hours.some((h) => !h.ot), item = (cls, text) => `<span><b class="l ${cls}"></b>${text}</span>`;
+    // Roost really asked in every OpenTherm hour shown, or (partly) only looked along
+    const did = ot && s.hours.every((h) => !h.ot || h.mode === "active");
     const leg = (th ? item("sp", this._t("h_sp_t")) + item("hplan", this._t("h_sp_p")) : "") +
-      (ot ? item("sp", this._ot("h_would")) + (s.hours.some((h) => h.flow_meas > 0) ? item("hmeas", this._ot("h_meas")) : "") : "") +
+      (ot ? item("sp", this._ot(did ? "h_asked" : "h_would")) + (s.hours.some((h) => h.flow_meas > 0) ? item("hmeas", this._ot("h_meas")) : "") : "") +
       item("hroom", this._t("h_room")) + item("hpred", this._t("h_pred6")) + item("price", this._t("price")) +
-      item("hheat", ot ? this._ot("h_heat") : this._t("h_heat")) + (ot ? item("hwould", this._ot("h_heat_would")) + item("offcol", this._ot("h_off")) : "");
+      item("hheat", ot ? this._ot("h_heat") : this._t("h_heat")) + (ot ? item("hwould", this._ot(did ? "h_heat_asked" : "h_heat_would")) + item("offcol", this._ot("h_off")) : "");
     return `<div class="chart hchart" data-k="hchart"><div class="ch"><span>${this._t("back")}</span><span class="info">${this._hinfo(last)} \u00b7 <i>${this._t("scrub")}</i></span></div>` +
       `<svg viewBox="0 0 ${VW} ${VH}">${g}</svg><div class="leg">${leg}</div></div>`;
   }
@@ -2336,6 +2406,7 @@ class RoostCard extends HTMLElement {
           `<tr><td>\u2003\u2600 ${esc(this._t("p_sun"))}</td><td>${m3(bd.parts.sun)}</td></tr>` +
           `<tr><td>${esc(this._t("p_cheap"))}</td><td>${m3(bd.parts.cheaper_hours)}</td></tr>` +
           `<tr><td>${esc(this._t("p_end"))}</td><td>${m3(bd.parts.end)}</td></tr>` +
+          (bd.parts.heater ? `<tr><td>${esc(this._et("el_raise"))}</td><td>${m3(bd.parts.heater)}</td></tr>` : "") +
           `<tr><td><b>${esc(this._t("r_total"))}</b></td><td><b>${this._money(bd.saving)}</b></td></tr></table>` : "") +
         `<p>${esc(note)}</p>` + (differs ? `<p>${esc(this._t("r_uses_note"))}</p>` : "");
     };
@@ -2434,6 +2505,7 @@ class RoostCard extends HTMLElement {
       .room.cold { border-color: var(--warning-color, #f5a524); color: var(--warning-color, #f5a524); }
       .tl { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--secondary-text-color); }
       .tl ha-icon { --mdc-icon-size: 15px; }
+      .rico { width: 24px; height: 24px; flex: none; display: block; } .tl .rico { width: 16px; height: 16px; }
       .tv { font-size: 21px; font-weight: 700; margin-top: 3px; white-space: nowrap; } .tv.big { font-size: 25px; }
       .tv span { font-size: .55em; font-weight: 500; color: var(--secondary-text-color); margin-left: 2px; }
       .tile.plan .tv { color: var(--rc-sp); }
@@ -2624,7 +2696,7 @@ class RoostCard extends HTMLElement {
       .panel, .hpanel { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; cursor: default;
                border: 1px solid var(--divider-color); background: color-mix(in srgb, var(--primary-text-color) 3%, transparent); }
       .panel.heat { border-color: color-mix(in srgb, var(--rc-sp) 35%, transparent); background: color-mix(in srgb, var(--rc-sp) 7%, transparent); }
-      .panel.info { border-color: color-mix(in srgb, var(--rc-info) 35%, transparent); background: color-mix(in srgb, var(--rc-info) 7%, transparent); }
+      .panel.info { white-space: normal; border-color: color-mix(in srgb, var(--rc-info) 35%, transparent); background: color-mix(in srgb, var(--rc-info) 7%, transparent); }
       .panel.amber { border-color: color-mix(in srgb, var(--rc-amber) 45%, transparent); background: color-mix(in srgb, var(--rc-amber) 8%, transparent); }
       .panel.good { border-color: color-mix(in srgb, var(--rc-good) 35%, transparent); background: color-mix(in srgb, var(--rc-good) 7%, transparent); }
       .panel.set { border-color: color-mix(in srgb, var(--rc-sp) 35%, transparent); }
@@ -2660,6 +2732,7 @@ class RoostCard extends HTMLElement {
       .seg.tabs { display: flex; margin: 12px 0 0; border-radius: 999px; padding: 3px; gap: 4px; }
       .seg.tabs span { flex: 1; text-align: center; padding: 7px 8px; border-radius: 999px; font-size: 12.5px; }
       .tile.nxt .tv { color: var(--primary-text-color); }
+      @container (max-width: 520px) { .tile.nxt .tv small { display: block; line-height: 1.1; } }
       .price.k-store { fill: var(--rc-k-store); } .price.k-skip { fill: var(--rc-k-skip); } .price.k-hold { fill: var(--rc-k-hold); } .price.k-coast { fill: var(--rc-k-coast); }
       .selcol { fill: color-mix(in srgb, var(--rc-sp) 12%, transparent); } .hit { cursor: pointer; }
       .glab, .dstrip { display: grid; gap: 1px; font-size: 10px; line-height: 14px; text-align: center; }
@@ -2679,6 +2752,835 @@ class RoostCard extends HTMLElement {
   }
 }
 
+// ==== new design: start ====
+// ---------------------------------------------------------------- the new design: texts
+// The words follow docs/WOORDEN.md: comfort, flow (water temperature), store heat, efficiency (COP).
+const N_T = {
+  en: {
+    now: "Now", back: "Look back", energy: "Energy", comfort: "Comfort",
+    m_active: "steers", m_shadow: "looks along", m_off: "off", m_paused: "paused", m_away: "away",
+    h_off: "Roost is off", h_paused: "Paused until {t}", h_away: "You are away until {t}", h_warm: "Warmer for a while: {sp} until {t}",
+    h_window: "A window is open, Roost waits", h_dhw: "Making hot water", h_defrost: "The heat pump is defrosting", h_noplan: "No plan yet",
+    h_store_floor: "Storing heat in your floor until {t}", h_store_house: "Storing heat in your house until {t}", h_heat: "Heating until {t}",
+    h_heat_on: "Heating for now", h_rest: "Resting until {t}", h_rest_warm: "Resting until {t}, it stays warm enough", h_rest_on: "No heating needed for now",
+    s_store_floor: "Would store heat in your floor until {t}", s_store_house: "Would store heat in your house until {t}", s_heat: "Would heat until {t}",
+    s_heat_on: "Would heat for now", s_rest: "Would rest until {t}", s_rest_warm: "Would rest until {t}, it stays warm enough", s_rest_on: "Would not heat for now",
+    w_off: "Your heat pump follows its own control. Choose a mode above to let Roost look along or steer.", w_shadow: "Roost looks along and changes nothing yet.",
+    w_paused: "Roost leaves your heating alone until then.", w_away: "Only the minimum is kept. Your house is warm again when you are back.",
+    w_now: "Electricity costs {c} cents now", w_then: "Electricity costs {c} cents then", w_cnow: "Electricity counts for {c} cents now", w_cthen: "Electricity counts for {c} cents then",
+    w_store_cheap: "and gets more expensive later. That is why Roost stores heat ahead.", w_store_ahead: "and {ct} cents from {at}:00. That is why Roost stores heat ahead.",
+    w_expensive: "and that is expensive. The house lives off the heat it holds.", w_warm_enough: "and the room is warm enough.",
+    w_ot_below_min: "and the house needs little heat. Heating a few whole hours is cheaper than running all day.", w_holding: "and the room stays at temperature.",
+    w_store_solar: "Your own solar power pays for it, so Roost stores that heat.",
+    n_notyet: "The heat pump is not running yet.", n_still: "The heat pump is still running.",
+    comfort_v: "comfort {v}", eco_v: "at least {v}", rest: "resting", pump: "heat pump", planned: "planned", heat_floor: "in your floor and walls", heat_house: "in your house", stored: "{v} kWh of heat stored", stored_p: "{v}% of the heat store used", above: "above your minimum of {v}",
+    day: "The coming hours", slide: "slide to look", tonow: "Back to now", at: "At {t}", heats: "heats", would: "would heat", did: "heated",
+    prices: "The higher and redder, the more expensive: {a} to {b} cents", flat: "The price hardly changes: {a} to {b} cents", guess: "faded: estimated", sun: "yellow: own solar", minline: "dotted: what you want at least", frost: "defrosting expected",
+    st_store: "Store heat", days: "{n} days", b_more: "Cost more", st_heat: "Heat", st_rest: "Rest", st_sub: "{c} cents, together {e}", st_water: "water {v}", st_dear: "most expensive hours, {c} cents", st_enough: "warm enough, {c} cents", st_cool: "cools down to {v}, {c} cents", till: "{a} to {b}", more: "{n} more steps in the table",
+    table: "All hours in a table", saves: "Expected to save in the next 24 hours", costs_more: "Expected to cost more in the next 24 hours", saved: "Saved this month", saved_neg: "Cost more this month", details: "Details",
+    a_warm: "Warmer", a_pause: "Pause", a_away: "I'm away", a_resume: "Resume", a_warm_end: "Stop warmer", a_home: "I'm back",
+    q_warm: "How warm, and for how long?", q_pause: "How long should Roost leave the heating alone?", q_away: "How long are you away?", x_away: "Only the minimum of 16 \u00b0C is kept. Your house is warm again in time.", until: "Back on", go: "Set", hour1: "1 hour", hours: "{n} hours",
+    mh_ot: "Roost steers the heat pump", mode_t: "What may Roost do?",
+    b_title: "Heating cost {v}", b_none: "No heating costs known yet", b_room: "The room was between {a} and {b}.", b_ok: "Always at comfort in your comfort hours.", b_below: "Below comfort for {m} of your comfort hours.",
+    b_exp: "thin line: what Roost expected 6 hours ahead", b_acc: "Expected against real", b_acc_s: "on average, 6 hours ahead", b_starts: "Changes", b_starts_s: "{r} by Roost, {h} by hand", b_low: "Lowest", b_low_s: "in the room", b_saved: "Saved", b_saved_s: "estimated", b_cost: "Heating", b_cost_s: "electricity", b_log: "What happened", b_quiet: "Nothing special in this period.", b_full: "Graph with everything in it", b_days: "Per day, hour by hour", b_report: "Save as a report", b_src: "Where the electricity came from", expected: "expected",
+    e_hour: "This hour: {v}", e_day: "Today so far: {v}", e_week: "This week so far: {v}", e_month: "This month so far: {v}", e_old: "{p}: {v}", e_sub: "{e} kWh of electricity gave {q} kWh of heat. Every kWh in gave {c} kWh of heat.", e_sub0: "{e} kWh of electricity.",
+    e_scope: "Heating, hot water and standby together", e_tap: "tap a bar", e_heat: "heating", e_dhw: "hot water", e_rest: "indoor unit and standby", e_table: "Everything in a table", e_save: "What Roost saves", e_curve: "Heating curve advice", e_perf: "Performance of the heat pump",
+    c_title: "Comfort {a}, otherwise at least {b}", c_sub: "Drag the dots. Within this range Roost looks for the cheapest moment.", c_eco: "at least", c_comfort: "comfort", c_top: "at most", c_eco_x: "outside your comfort hours", c_when: "When do you want comfort?", c_same: "Every day the same", c_diff: "Different per day", c_every: "every day", c_drag: "Drag the ends of a bar, or tap a day for the exact times.", c_undo: "Undo", c_unsaved: "Not saved yet", c_more: "More comfort settings", c_steer: "Heat pump and box", c_system: "Sensors, prices and notices",
+    c_design: "Design of this card", d_new: "New", d_classic: "Classic", d_hint: "On this device only. The standard is in the card's own settings.", close: "Close"
+  },
+  nl: {
+    now: "Nu", back: "Terugblik", energy: "Energie", comfort: "Comfort",
+    m_active: "stuurt zelf", m_shadow: "kijkt mee", m_off: "uit", m_paused: "pauze", m_away: "afwezig",
+    h_off: "Roost staat uit", h_paused: "Pauze tot {t}", h_away: "Je bent weg tot {t}", h_warm: "Even warmer: {sp} tot {t}",
+    h_window: "Er staat een raam open, Roost wacht", h_dhw: "Maakt warm water", h_defrost: "De warmtepomp ontdooit even", h_noplan: "Nog geen plan",
+    h_store_floor: "Slaat warmte op in je vloer tot {t}", h_store_house: "Slaat warmte op in je huis tot {t}", h_heat: "Verwarmt tot {t}",
+    h_heat_on: "Verwarmt voorlopig door", h_rest: "Rust tot {t}", h_rest_warm: "Rust tot {t}, het blijft warm genoeg", h_rest_on: "Voorlopig is stoken niet nodig",
+    s_store_floor: "Zou warmte opslaan in je vloer tot {t}", s_store_house: "Zou warmte opslaan in je huis tot {t}", s_heat: "Zou verwarmen tot {t}",
+    s_heat_on: "Zou voorlopig door verwarmen", s_rest: "Zou rusten tot {t}", s_rest_warm: "Zou rusten tot {t}, het blijft warm genoeg", s_rest_on: "Zou voorlopig niet stoken",
+    w_off: "Je warmtepomp volgt zijn eigen regeling. Kies hierboven of Roost mag meekijken of sturen.", w_shadow: "Roost kijkt mee en verandert nog niets.",
+    w_paused: "Tot die tijd blijft Roost van je verwarming af.", w_away: "Alleen het minimum blijft staan. Je huis is weer warm als je terug bent.",
+    w_now: "Stroom kost nu {c} cent", w_then: "Stroom kost dan {c} cent", w_cnow: "Stroom telt nu voor {c} cent", w_cthen: "Stroom telt dan voor {c} cent",
+    w_store_cheap: "en wordt later duurder. Daarom slaat Roost alvast warmte op.", w_store_ahead: "en vanaf {at}:00 {ct} cent. Daarom slaat Roost alvast warmte op.",
+    w_expensive: "en dat is duur. Het huis teert op de warmte die er al in zit.", w_warm_enough: "en de kamer is warm genoeg.",
+    w_ot_below_min: "en je huis vraagt weinig warmte. Een paar hele uren stoken is dan voordeliger dan de hele dag zachtjes.", w_holding: "en de kamer blijft op temperatuur.",
+    w_store_solar: "Je eigen zonnestroom betaalt het, dus slaat Roost die warmte op.",
+    n_notyet: "De warmtepomp draait nu nog niet.", n_still: "De warmtepomp draait nog.",
+    comfort_v: "comfort {v}", eco_v: "minstens {v}", rest: "rust", pump: "warmtepomp", planned: "gepland", heat_floor: "in je vloer en muren", heat_house: "in je huis", stored: "{v} kWh warmte opgeslagen", stored_p: "{v}% van de warmteopslag benut", above: "boven je minimum van {v}",
+    day: "De komende uren", slide: "schuif om vooruit te kijken", tonow: "Terug naar nu", at: "Om {t}", heats: "stookt", would: "zou stoken", did: "gestookt",
+    prices: "Hoe hoger en roder, hoe duurder: {a} tot {b} cent", flat: "De prijs verandert nauwelijks: {a} tot {b} cent", guess: "vaag: geschat", sun: "geel: eigen zon", minline: "gestippeld: wat je minstens wilt", frost: "ontdooien verwacht",
+    st_store: "Warmte opslaan", days: "{n} dagen", b_more: "Duurder", st_heat: "Verwarmen", st_rest: "Rust", st_sub: "{c} cent, samen {e}", st_water: "water {v}", st_dear: "duurste uren, {c} cent", st_enough: "warm genoeg, {c} cent", st_cool: "koelt af tot {v}, {c} cent", till: "{a} tot {b}", more: "nog {n} stappen in de tabel",
+    table: "Alle uren in een tabel", saves: "Bespaart naar verwachting komende 24 uur", costs_more: "Kost naar verwachting meer komende 24 uur", saved: "Deze maand bespaard", saved_neg: "Deze maand duurder", details: "Details",
+    a_warm: "Even warmer", a_pause: "Pauze", a_away: "Ik ben weg", a_resume: "Hervatten", a_warm_end: "Warmer stoppen", a_home: "Weer thuis",
+    q_warm: "Hoe warm, en hoe lang?", q_pause: "Hoe lang moet Roost van de verwarming afblijven?", q_away: "Hoe lang ben je weg?", x_away: "Alleen het minimum van 16 \u00b0C blijft staan. Je huis is op tijd weer warm.", until: "Terug op", go: "Instellen", hour1: "1 uur", hours: "{n} uur",
+    mh_ot: "Roost stuurt de warmtepomp", mode_t: "Wat mag Roost doen?",
+    b_title: "Verwarmen kostte {v}", b_none: "Nog geen stookkosten bekend", b_room: "De kamer was tussen {a} en {b}.", b_ok: "Steeds op comfort in je comforturen.", b_below: "In je comforturen {m} onder comfort.",
+    b_exp: "dunne lijn: wat Roost 6 uur vooraf verwachtte", b_acc: "Verwacht en echt", b_acc_s: "gemiddeld, 6 uur vooraf", b_starts: "Wijzigingen", b_starts_s: "{r} door Roost, {h} met de hand", b_low: "Laagst", b_low_s: "in de kamer", b_saved: "Bespaard", b_saved_s: "geschat", b_cost: "Verwarming", b_cost_s: "stroom", b_log: "Wat er gebeurde", b_quiet: "Niets bijzonders in deze periode.", b_full: "Grafiek met alles erin", b_days: "Per dag, uur voor uur", b_report: "Bewaren als rapport", b_src: "Waar de stroom vandaan kwam", expected: "verwacht",
+    e_hour: "Dit uur: {v}", e_day: "Vandaag tot nu: {v}", e_week: "Deze week tot nu: {v}", e_month: "Deze maand tot nu: {v}", e_old: "{p}: {v}", e_sub: "{e} kWh stroom gaf {q} kWh warmte. Elke kWh stroom gaf {c} kWh warmte.", e_sub0: "{e} kWh stroom.",
+    e_scope: "Verwarming, warm water en sluipverbruik samen", e_tap: "tik op een balk", e_heat: "verwarming", e_dhw: "warm water", e_rest: "binnenunit en sluipverbruik", e_table: "Alles in een tabel", e_save: "Wat Roost bespaart", e_curve: "Stooklijnadvies", e_perf: "Prestatie van de warmtepomp",
+    c_title: "Comfort {a}, daarbuiten minstens {b}", c_sub: "Sleep de bolletjes. Binnen deze ruimte zoekt Roost het goedkoopste moment.", c_eco: "minstens", c_comfort: "comfort", c_top: "hooguit", c_eco_x: "buiten je comforturen", c_when: "Wanneer wil je comfort?", c_same: "Elke dag gelijk", c_diff: "Per dag anders", c_every: "elke dag", c_drag: "Sleep de uiteinden van een balk, of tik op een dag voor de precieze tijden.", c_undo: "Terugzetten", c_unsaved: "Nog niet opgeslagen", c_more: "Meer comfortinstellingen", c_steer: "Warmtepomp en kastje", c_system: "Sensoren, prijzen en meldingen",
+    c_design: "Ontwerp van deze kaart", d_new: "Nieuw", d_classic: "Klassiek", d_hint: "Alleen op dit apparaat. De standaard staat in de instellingen van de kaart zelf.", close: "Sluiten"
+  },
+  de: {
+    now: "Jetzt", back: "R\u00fcckblick", energy: "Energie", comfort: "Komfort",
+    m_active: "steuert selbst", m_shadow: "schaut mit", m_off: "aus", m_paused: "Pause", m_away: "abwesend",
+    h_off: "Roost ist aus", h_paused: "Pause bis {t}", h_away: "Du bist weg bis {t}", h_warm: "Kurz w\u00e4rmer: {sp} bis {t}",
+    h_window: "Ein Fenster ist offen, Roost wartet", h_dhw: "Macht Warmwasser", h_defrost: "Die W\u00e4rmepumpe taut ab", h_noplan: "Noch kein Plan",
+    h_store_floor: "Speichert W\u00e4rme im Boden bis {t}", h_store_house: "Speichert W\u00e4rme im Haus bis {t}", h_heat: "Heizt bis {t}",
+    h_heat_on: "Heizt vorerst weiter", h_rest: "Ruht bis {t}", h_rest_warm: "Ruht bis {t}, es bleibt warm genug", h_rest_on: "Vorerst muss nicht geheizt werden",
+    s_store_floor: "W\u00fcrde W\u00e4rme im Boden speichern bis {t}", s_store_house: "W\u00fcrde W\u00e4rme im Haus speichern bis {t}", s_heat: "W\u00fcrde heizen bis {t}",
+    s_heat_on: "W\u00fcrde vorerst weiter heizen", s_rest: "W\u00fcrde ruhen bis {t}", s_rest_warm: "W\u00fcrde ruhen bis {t}, es bleibt warm genug", s_rest_on: "W\u00fcrde vorerst nicht heizen",
+    w_off: "Deine W\u00e4rmepumpe folgt ihrer eigenen Regelung. W\u00e4hle oben, ob Roost mitschauen oder steuern darf.", w_shadow: "Roost schaut mit und \u00e4ndert noch nichts.",
+    w_paused: "Bis dahin l\u00e4sst Roost die Heizung in Ruhe.", w_away: "Nur das Minimum wird gehalten. Das Haus ist wieder warm, wenn du zur\u00fcck bist.",
+    w_now: "Strom kostet jetzt {c} Cent", w_then: "Strom kostet dann {c} Cent", w_cnow: "Strom z\u00e4hlt jetzt mit {c} Cent", w_cthen: "Strom z\u00e4hlt dann mit {c} Cent",
+    w_store_cheap: "und wird sp\u00e4ter teurer. Darum speichert Roost schon W\u00e4rme.", w_store_ahead: "und ab {at}:00 Uhr {ct} Cent. Darum speichert Roost schon W\u00e4rme.",
+    w_expensive: "und das ist teuer. Das Haus lebt von der W\u00e4rme, die schon drin ist.", w_warm_enough: "und der Raum ist warm genug.",
+    w_ot_below_min: "und das Haus braucht wenig W\u00e4rme. Ein paar ganze Stunden heizen ist dann g\u00fcnstiger als den ganzen Tag.", w_holding: "und der Raum bleibt auf Temperatur.",
+    w_store_solar: "Dein eigener Solarstrom bezahlt es, darum speichert Roost diese W\u00e4rme.",
+    n_notyet: "Die W\u00e4rmepumpe l\u00e4uft jetzt noch nicht.", n_still: "Die W\u00e4rmepumpe l\u00e4uft noch.",
+    comfort_v: "Komfort {v}", eco_v: "mindestens {v}", rest: "Ruhe", pump: "W\u00e4rmepumpe", planned: "geplant", heat_floor: "in Boden und W\u00e4nden", heat_house: "im Haus", stored: "{v} kWh W\u00e4rme gespeichert", stored_p: "{v}% des W\u00e4rmespeichers genutzt", above: "\u00fcber deinem Minimum von {v}",
+    day: "Die n\u00e4chsten Stunden", slide: "zum Schauen schieben", tonow: "Zur\u00fcck zu jetzt", at: "Um {t}", heats: "heizt", would: "w\u00fcrde heizen", did: "geheizt",
+    prices: "Je h\u00f6her und r\u00f6ter, desto teurer: {a} bis {b} Cent", flat: "Der Preis \u00e4ndert sich kaum: {a} bis {b} Cent", guess: "blass: gesch\u00e4tzt", sun: "gelb: eigene Sonne", minline: "gepunktet: was du mindestens willst", frost: "Abtauen erwartet",
+    st_store: "W\u00e4rme speichern", days: "{n} Tage", b_more: "Teurer", st_heat: "Heizen", st_rest: "Ruhe", st_sub: "{c} Cent, zusammen {e}", st_water: "Wasser {v}", st_dear: "teuerste Stunden, {c} Cent", st_enough: "warm genug, {c} Cent", st_cool: "k\u00fchlt ab auf {v}, {c} Cent", till: "{a} bis {b}", more: "noch {n} Schritte in der Tabelle",
+    table: "Alle Stunden in einer Tabelle", saves: "Spart voraussichtlich in den n\u00e4chsten 24 Stunden", costs_more: "Kostet voraussichtlich mehr in den n\u00e4chsten 24 Stunden", saved: "Diesen Monat gespart", saved_neg: "Diesen Monat teurer", details: "Details",
+    a_warm: "Kurz w\u00e4rmer", a_pause: "Pause", a_away: "Ich bin weg", a_resume: "Fortsetzen", a_warm_end: "W\u00e4rmer beenden", a_home: "Wieder da",
+    q_warm: "Wie warm und wie lange?", q_pause: "Wie lange soll Roost die Heizung in Ruhe lassen?", q_away: "Wie lange bist du weg?", x_away: "Nur das Minimum von 16 \u00b0C wird gehalten. Das Haus ist rechtzeitig wieder warm.", until: "Zur\u00fcck am", go: "Einstellen", hour1: "1 Stunde", hours: "{n} Stunden",
+    mh_ot: "Roost steuert die W\u00e4rmepumpe", mode_t: "Was darf Roost tun?",
+    b_title: "Heizen kostete {v}", b_none: "Noch keine Heizkosten bekannt", b_room: "Der Raum lag zwischen {a} und {b}.", b_ok: "In den Komfortstunden immer auf Komfort.", b_below: "In den Komfortstunden {m} unter Komfort.",
+    b_exp: "d\u00fcnne Linie: was Roost 6 Stunden vorher erwartete", b_acc: "Erwartet und echt", b_acc_s: "im Mittel, 6 Stunden vorher", b_starts: "\u00c4nderungen", b_starts_s: "{r} durch Roost, {h} von Hand", b_low: "Tiefster Wert", b_low_s: "im Raum", b_saved: "Gespart", b_saved_s: "gesch\u00e4tzt", b_cost: "Heizung", b_cost_s: "Strom", b_log: "Was passiert ist", b_quiet: "Nichts Besonderes in diesem Zeitraum.", b_full: "Grafik mit allem", b_days: "Pro Tag, Stunde f\u00fcr Stunde", b_report: "Als Bericht speichern", b_src: "Woher der Strom kam", expected: "erwartet",
+    e_hour: "Diese Stunde: {v}", e_day: "Heute bisher: {v}", e_week: "Diese Woche bisher: {v}", e_month: "Dieser Monat bisher: {v}", e_old: "{p}: {v}", e_sub: "{e} kWh Strom gaben {q} kWh W\u00e4rme. Jede kWh Strom gab {c} kWh W\u00e4rme.", e_sub0: "{e} kWh Strom.",
+    e_scope: "Heizung, Warmwasser und Standby zusammen", e_tap: "tippe auf einen Balken", e_heat: "Heizung", e_dhw: "Warmwasser", e_rest: "Innenger\u00e4t und Standby", e_table: "Alles in einer Tabelle", e_save: "Was Roost spart", e_curve: "Heizkurvenempfehlung", e_perf: "Leistung der W\u00e4rmepumpe",
+    c_title: "Komfort {a}, sonst mindestens {b}", c_sub: "Ziehe die Punkte. In diesem Bereich sucht Roost den g\u00fcnstigsten Moment.", c_eco: "mindestens", c_comfort: "Komfort", c_top: "h\u00f6chstens", c_eco_x: "au\u00dferhalb der Komfortstunden", c_when: "Wann m\u00f6chtest du Komfort?", c_same: "Jeden Tag gleich", c_diff: "Je Tag anders", c_every: "jeden Tag", c_drag: "Ziehe die Enden eines Balkens oder tippe auf einen Tag f\u00fcr die genauen Zeiten.", c_undo: "Zur\u00fccksetzen", c_unsaved: "Noch nicht gespeichert", c_more: "Weitere Komforteinstellungen", c_steer: "W\u00e4rmepumpe und Box", c_system: "Sensoren, Preise und Meldungen",
+    c_design: "Design dieser Karte", d_new: "Neu", d_classic: "Klassisch", d_hint: "Nur auf diesem Ger\u00e4t. Der Standard steht in den Einstellungen der Karte.", close: "Schlie\u00dfen"
+  },
+  fr: {
+    now: "Maintenant", back: "Historique", energy: "\u00c9nergie", comfort: "Confort",
+    m_active: "pilote", m_shadow: "observe", m_off: "arr\u00eat", m_paused: "pause", m_away: "absent",
+    h_off: "Roost est arr\u00eat\u00e9", h_paused: "En pause jusqu\u2019\u00e0 {t}", h_away: "Absent jusqu\u2019\u00e0 {t}", h_warm: "Plus chaud un moment : {sp} jusqu\u2019\u00e0 {t}",
+    h_window: "Une fen\u00eatre est ouverte, Roost attend", h_dhw: "Pr\u00e9pare l\u2019eau chaude", h_defrost: "La pompe \u00e0 chaleur d\u00e9givre", h_noplan: "Pas encore de plan",
+    h_store_floor: "Stocke de la chaleur dans le sol jusqu\u2019\u00e0 {t}", h_store_house: "Stocke de la chaleur dans la maison jusqu\u2019\u00e0 {t}", h_heat: "Chauffe jusqu\u2019\u00e0 {t}",
+    h_heat_on: "Continue de chauffer pour l\u2019instant", h_rest: "Au repos jusqu\u2019\u00e0 {t}", h_rest_warm: "Au repos jusqu\u2019\u00e0 {t}, il fait assez chaud", h_rest_on: "Pas besoin de chauffer pour l\u2019instant",
+    s_store_floor: "Stockerait de la chaleur dans le sol jusqu\u2019\u00e0 {t}", s_store_house: "Stockerait de la chaleur dans la maison jusqu\u2019\u00e0 {t}", s_heat: "Chaufferait jusqu\u2019\u00e0 {t}",
+    s_heat_on: "Continuerait de chauffer", s_rest: "Serait au repos jusqu\u2019\u00e0 {t}", s_rest_warm: "Serait au repos jusqu\u2019\u00e0 {t}, il fait assez chaud", s_rest_on: "Ne chaufferait pas pour l\u2019instant",
+    w_off: "La pompe \u00e0 chaleur suit sa propre r\u00e9gulation. Choisissez ci-dessus si Roost peut observer ou piloter.", w_shadow: "Roost observe et ne change encore rien.",
+    w_paused: "D\u2019ici l\u00e0, Roost ne touche pas au chauffage.", w_away: "Seul le minimum est maintenu. La maison sera chaude \u00e0 votre retour.",
+    w_now: "L\u2019\u00e9lectricit\u00e9 co\u00fbte {c} centimes maintenant", w_then: "L\u2019\u00e9lectricit\u00e9 co\u00fbtera {c} centimes", w_cnow: "L\u2019\u00e9lectricit\u00e9 compte pour {c} centimes maintenant", w_cthen: "L\u2019\u00e9lectricit\u00e9 comptera pour {c} centimes",
+    w_store_cheap: "et sera plus ch\u00e8re ensuite. Roost stocke donc de la chaleur \u00e0 l\u2019avance.", w_store_ahead: "et {ct} centimes d\u00e8s {at}:00. Roost stocke donc de la chaleur \u00e0 l\u2019avance.",
+    w_expensive: "et c\u2019est cher. La maison vit de la chaleur qu\u2019elle contient.", w_warm_enough: "et la pi\u00e8ce est assez chaude.",
+    w_ot_below_min: "et la maison demande peu de chaleur. Chauffer quelques heures enti\u00e8res revient moins cher que toute la journ\u00e9e.", w_holding: "et la pi\u00e8ce reste \u00e0 temp\u00e9rature.",
+    w_store_solar: "Votre propre \u00e9lectricit\u00e9 solaire le paie, Roost stocke donc cette chaleur.",
+    n_notyet: "La pompe \u00e0 chaleur ne tourne pas encore.", n_still: "La pompe \u00e0 chaleur tourne encore.",
+    comfort_v: "confort {v}", eco_v: "au moins {v}", rest: "repos", pump: "pompe \u00e0 chaleur", planned: "pr\u00e9vu", heat_floor: "dans le sol et les murs", heat_house: "dans la maison", stored: "{v} kWh de chaleur stock\u00e9s", stored_p: "{v}% du stock de chaleur utilis\u00e9", above: "au-dessus de votre minimum de {v}",
+    day: "Les prochaines heures", slide: "glissez pour voir", tonow: "Revenir \u00e0 maintenant", at: "\u00c0 {t}", heats: "chauffe", would: "chaufferait", did: "chauff\u00e9",
+    prices: "Plus c\u2019est haut et rouge, plus c\u2019est cher : {a} \u00e0 {b} centimes", flat: "Le prix change \u00e0 peine : {a} \u00e0 {b} centimes", guess: "p\u00e2le : estim\u00e9", sun: "jaune : solaire propre", minline: "pointill\u00e9 : votre minimum", frost: "d\u00e9givrage pr\u00e9vu",
+    st_store: "Stocker la chaleur", days: "{n} jours", b_more: "Surco\u00fbt", st_heat: "Chauffer", st_rest: "Repos", st_sub: "{c} centimes, en tout {e}", st_water: "eau {v}", st_dear: "heures les plus ch\u00e8res, {c} centimes", st_enough: "assez chaud, {c} centimes", st_cool: "descend \u00e0 {v}, {c} centimes", till: "{a} \u00e0 {b}", more: "encore {n} \u00e9tapes dans le tableau",
+    table: "Toutes les heures en tableau", saves: "\u00c9conomie pr\u00e9vue sur 24 heures", costs_more: "Surco\u00fbt pr\u00e9vu sur 24 heures", saved: "\u00c9conomis\u00e9 ce mois", saved_neg: "Surco\u00fbt ce mois", details: "D\u00e9tails",
+    a_warm: "Plus chaud", a_pause: "Pause", a_away: "Je m\u2019absente", a_resume: "Reprendre", a_warm_end: "Arr\u00eater", a_home: "De retour",
+    q_warm: "Quelle temp\u00e9rature, et combien de temps ?", q_pause: "Combien de temps Roost doit-il laisser le chauffage ?", q_away: "Combien de temps \u00eates-vous absent ?", x_away: "Seul le minimum de 16 \u00b0C est maintenu. La maison sera chaude \u00e0 temps.", until: "Retour le", go: "R\u00e9gler", hour1: "1 heure", hours: "{n} heures",
+    mh_ot: "Roost pilote la pompe \u00e0 chaleur", mode_t: "Que peut faire Roost ?",
+    b_title: "Le chauffage a co\u00fbt\u00e9 {v}", b_none: "Co\u00fbts de chauffage pas encore connus", b_room: "La pi\u00e8ce \u00e9tait entre {a} et {b}.", b_ok: "Toujours au confort pendant vos heures de confort.", b_below: "Sous le confort pendant {m} de vos heures de confort.",
+    b_exp: "ligne fine : ce que Roost attendait 6 heures avant", b_acc: "Pr\u00e9vu et r\u00e9el", b_acc_s: "en moyenne, 6 heures avant", b_starts: "Changements", b_starts_s: "{r} par Roost, {h} \u00e0 la main", b_low: "Minimum", b_low_s: "dans la pi\u00e8ce", b_saved: "\u00c9conomis\u00e9", b_saved_s: "estim\u00e9", b_cost: "Chauffage", b_cost_s: "\u00e9lectricit\u00e9", b_log: "Ce qui s\u2019est pass\u00e9", b_quiet: "Rien de particulier sur cette p\u00e9riode.", b_full: "Graphique complet", b_days: "Par jour, heure par heure", b_report: "Enregistrer un rapport", b_src: "D\u2019o\u00f9 venait l\u2019\u00e9lectricit\u00e9", expected: "pr\u00e9vu",
+    e_hour: "Cette heure : {v}", e_day: "Aujourd\u2019hui jusqu\u2019ici : {v}", e_week: "Cette semaine jusqu\u2019ici : {v}", e_month: "Ce mois jusqu\u2019ici : {v}", e_old: "{p} : {v}", e_sub: "{e} kWh d\u2019\u00e9lectricit\u00e9 ont donn\u00e9 {q} kWh de chaleur. Chaque kWh a donn\u00e9 {c} kWh de chaleur.", e_sub0: "{e} kWh d\u2019\u00e9lectricit\u00e9.",
+    e_scope: "Chauffage, eau chaude et veille ensemble", e_tap: "touchez une barre", e_heat: "chauffage", e_dhw: "eau chaude", e_rest: "unit\u00e9 int\u00e9rieure et veille", e_table: "Tout dans un tableau", e_save: "Ce que Roost \u00e9conomise", e_curve: "Conseil de courbe de chauffe", e_perf: "Performance de la pompe \u00e0 chaleur",
+    c_title: "Confort {a}, sinon au moins {b}", c_sub: "Glissez les points. Dans cette plage, Roost cherche le moment le moins cher.", c_eco: "au moins", c_comfort: "confort", c_top: "au plus", c_eco_x: "hors de vos heures de confort", c_when: "Quand voulez-vous le confort ?", c_same: "Tous les jours pareil", c_diff: "Diff\u00e9rent par jour", c_every: "chaque jour", c_drag: "Glissez les bouts d\u2019une barre, ou touchez un jour pour les heures exactes.", c_undo: "Annuler", c_unsaved: "Pas encore enregistr\u00e9", c_more: "Autres r\u00e9glages de confort", c_steer: "Pompe \u00e0 chaleur et bo\u00eetier", c_system: "Capteurs, prix et notifications",
+    c_design: "Design de cette carte", d_new: "Nouveau", d_classic: "Classique", d_hint: "Sur cet appareil seulement. Le standard est dans les r\u00e9glages de la carte.", close: "Fermer"
+  }
+};
+
+// ---------------------------------------------------------------- the new design
+// The same card and the same data in another shape: one sentence, a picture of the house, the hours ahead as one graph,
+// and four tabs. All figures, calls and settings are RoostCard's own; the methods here only draw (names start with _n).
+const DESIGNS = ["classic", "new"];
+const DESIGN_KEY = "roost-card-design";
+// Can this browser draw the new design? Without color-mix() and aspect-ratio (iOS before 16.2, Chrome before 111: older
+// wall tablets) its house turns black or collapses, so there nothing chosen means the classic design.
+const canDrawNew = () => { try { return typeof CSS === "undefined" || !CSS.supports || (CSS.supports("color", "color-mix(in srgb, red 50%, blue)") && CSS.supports("aspect-ratio", "1 / 1")); } catch (e) { return false; } };
+// The choice of this device, per Roost: { on: the card's own setting when it was made, use: the choice }. A later change of the
+// card's setting wins over it. No storage (private window, old browser): the choice lasts until the page is reloaded.
+const readChoice = (id) => { try { return JSON.parse(window.localStorage.getItem(DESIGN_KEY + ":" + id)) || null; } catch (e) { return null; } };
+const writeChoice = (id, v) => { try { window.localStorage.setItem(DESIGN_KEY + ":" + id, JSON.stringify(v)); } catch (e) { /* no storage */ } };
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const N_ICON = { store: "mdi:heat-wave", heat: "mdi:fire", rest: "mdi:leaf" };
+
+const NewDesign = {
+  _nt(k, args) {
+    const own = (N_T[this._lang()] || N_T.en)[k], s = own === undefined ? N_T.en[k] : own;
+    return String(s === undefined ? "" : s).replace(/\{(\w+)\}/g, (m, x) => (args && args[x] !== undefined ? args[x] : m));
+  },
+  _baseDesign() { return this._config && DESIGNS.indexOf(this._config.design) >= 0 ? this._config.design : canDrawNew() ? "new" : "classic"; },
+  _isNew() {
+    if (this._choice === undefined) this._choice = readChoice(this._config && this._config.entity);
+    const c = this._choice, base = this._baseDesign();
+    return (c && c.on === base && DESIGNS.indexOf(c.use) >= 0 ? c.use : base) === "new";
+  },
+  _setDesign(use) {
+    this._choice = { on: this._baseDesign(), use };
+    writeChoice(this._config.entity, this._choice);
+    this._open = null; this._armed = null; this._at = 0;
+    this._render();
+  },
+  _designRow() {
+    const now = this._isNew() ? "new" : "classic";
+    return `<div class="srow" data-k="s-design"><span class="sl">${this._nt("c_design")}<small class="dhint">${this._nt("d_hint")}</small></span><span class="stp">` +
+      DESIGNS.map((d) => `<button class="mini wide${now === d ? " on" : ""}" data-design="${d}" aria-pressed="${now === d}">${this._nt("d_" + d)}</button>`).join("") + `</span></div>`;
+  },
+  _nTabNow() {
+    if (!this._tab) this._tab = { history: "back", energy: "energy", curve: "energy" }[this._view] || "now";
+    if (!this._nOpen) this._nOpen = { table: this._view === "table", curve: this._view === "curve" };
+    return !this._histOn() && (this._tab === "back" || this._tab === "energy") ? "now" : this._tab;
+  },
+  // a whole hour, short where the clock runs to 12 ("8 AM")
+  _nH(d) { return this._hour(d).replace(/^0?(\d+):00(\s?[ap]\.?\s?m)/i, "$1$2"); },
+  _deg(v, d) { return v === null || v === undefined || isNaN(v) ? "\u2014" : `${this._num(v, d === undefined ? 1 : d)}\u00b0`; },
+  // A folded part: its content is only made while it is open
+  _nFold(key, title, body, sub) {
+    const open = !!(this._nOpen && this._nOpen[key]);
+    return `<details class="nd" data-nd="${key}" data-k="nd-${key}"${open ? " open" : ""}><summary><span>${title}</span>${sub ? `<small>${sub}</small>` : ""}` +
+      `<ha-icon icon="mdi:chevron-down"></ha-icon></summary><div class="ndb">${open ? body() : ""}</div></details>`;
+  },
+
+  // ---------------------------------------------------------------- what the plan says, per hour and per block
+  _nFloor(a) {     // true: a floor holds the heat; false: the house (radiators); null: not known yet
+    const codes = (a.plan_why || []).map((w) => w && w[0]).concat([a.reason_code]).filter(Boolean);
+    if (codes.some((c) => /_house$/.test(c))) return false;
+    return codes.some((c) => /^(store_|expensive)/.test(c)) ? true : null;
+  },
+  _nHours(a) {
+    const plan = a.plan || [], why = a.plan_why || [], day = a.day_hours || [], t0 = a.start ? Date.parse(a.start) : Date.now(), ot = !!a.opentherm;
+    return plan.map((p, i) => {
+      const heat = ot ? p[0] > 0 : (p[2] || 0) >= 0.05, mask = (a.comfort_masks || [])[i];
+      const inDay = mask ? mask.some(Boolean) : (day.length ? !!day[i] : true);
+      return { i, t: t0 + i * 3600000, sp: p[0], room: p[1], kwh: p[2] || 0, c: p[3], tariff: nn(p[4], p[3]), guess: !!p[5], why: why[i] || null,
+        heat, day: inDay, min: inDay ? a.comfort : a.night_min };
+    });
+  },
+  _nBlocks(hs) {
+    const out = [];
+    hs.forEach((h) => { const l = out[out.length - 1]; if (l && l.heat === h.heat) l.hs.push(h); else out.push({ heat: h.heat, hs: [h] }); });
+    out.forEach((b) => {
+      const n = b.hs.length;
+      b.i = b.hs[0].i; b.t = b.hs[0].t; b.e = b.hs[n - 1].t + 3600000;
+      b.kwh = b.hs.reduce((s, h) => s + h.kwh, 0);
+      b.cost = b.hs.reduce((s, h) => s + h.kwh * h.c / 100, 0);
+      b.c = b.kwh > 0.01 ? b.cost * 100 / b.kwh : b.hs.reduce((s, h) => s + h.c, 0) / n;
+      b.kind = !b.heat ? "rest" : (b.hs.filter((h) => cat(h.why && h.why[0]) === "store").length * 2 >= n ? "store" : "heat");
+    });
+    return out;
+  },
+  // The sentence on top: what happens (or would, while Roost only looks along) at hour i, and until when
+  _nHead(a, hs, bs, i) {
+    const mode = a.mode || "shadow", pu = a.pump, after = (iso) => iso && new Date(iso) > new Date();
+    if (!i) {
+      if (mode === "off") return { h: this._nt("h_off"), w: this._nt("w_off"), k: "off" };
+      if (after(a.paused_until)) return { h: this._nt("h_paused", { t: this._when(a.paused_until) }), w: this._nt("w_paused"), k: "off" };
+      if (after(a.away_until)) return { h: this._nt("h_away", { t: this._when(a.away_until) }), w: this._nt("w_away"), k: "rest" };
+      if (a.warm_to !== null && a.warm_to !== undefined) return { h: this._nt("h_warm", { sp: this._deg(a.warm_to), t: this._when(a.warm_until) }), w: this._nNote(a, hs), k: "heat" };
+      if (a.reason_code === "window_open" || a.reason_code === "airing") return { h: this._nt("h_window"), w: this._nWhy(a, null, 0), k: "off" };
+      const lost = (a.status || []).some((x) => x.code === "weheat_missing");
+      if (pu && !lost && pu.state === "hot_water") return { h: this._nt("h_dhw"), w: this._nWhy(a, hs[0], 0), k: "water" };
+      if (pu && !lost && pu.state === "defrost") return { h: this._nt("h_defrost"), w: this._nWhy(a, hs[0], 0), k: "water" };
+    }
+    const b = bs.find((x) => i >= x.i && i < x.i + x.hs.length);
+    if (!b) return { h: this._nt("h_noplan"), w: this._nWhy(a, null, 0), k: "off" };
+    const last = b === bs[bs.length - 1], t = this._when(new Date(b.e).toISOString()), pre = mode === "shadow" ? "s_" : "h_";
+    let key;
+    if (b.kind === "rest") key = last ? "rest_on" : (b.hs.every((h) => h.room >= h.min - 0.25) ? "rest_warm" : "rest");
+    else if (last) key = "heat_on";
+    else key = b.kind === "store" ? (this._nFloor(a) ? "store_floor" : "store_house") : "heat";
+    const h = this._nt(pre + key, { t });
+    return { h, w: this._nWhy(a, hs[i], i) + (i ? "" : this._nNote(a, hs)), k: b.kind };
+  },
+  _nWhy(a, h, i) {
+    const code = i || !a.reason_code ? (h && h.why && h.why[0]) : a.reason_code, args = i || !a.reason_code ? (h && h.why && h.why[1]) : a.reason_args;
+    const shadow = !i && a.mode === "shadow" ? this._nt("w_shadow") + " " : "";
+    const base = String(code || "").replace(/_house$/, ""), key = "w_" + base;
+    if (h && N_T.en[key] && base !== "off") {
+      if (base === "store_solar") return shadow + this._nt(key);
+      const own = Math.abs(h.c - h.tariff) >= 0.5, price = this._nt((own ? "w_c" : "w_") + (i ? "then" : "now"), { c: this._num(h.c, 0) });
+      return `${shadow}${price} ${this._nt(key, { ct: args && this._num(args.ct, 0), at: args && args.at })}`;
+    }
+    const t = this._why(code, args, i ? "" : a.reason);
+    return shadow + (t ? t.charAt(0).toUpperCase() + t.slice(1) + "." : "");
+  },
+  // The plan and the pump differ (it starts at its own moment, or runs its last minutes): say so instead of hiding it
+  _nNote(a, hs) {
+    const pu = a.pump, h = hs[0];
+    if (!pu || !h || a.mode !== "active") return "";
+    if (h.heat && pu.state === "idle") return " " + this._nt("n_notyet");
+    if (!h.heat && pu.state === "heating") return " " + this._nt("n_still");
+    return "";
+  },
+
+  // ---------------------------------------------------------------- the picture: the pump, the house and its heat store
+  _nScene(a, hs, i) {
+    const h = hs[i], pu = a.pump, floor = this._nFloor(a) !== false, now = !i;
+    const lost = (a.status || []).some((x) => x.code === "weheat_missing"), known = pu && !lost && ["heating", "hot_water", "defrost", "idle"].indexOf(pu.state) >= 0;
+    const heat = now ? (known ? pu.state === "heating" : (a.pump_runs ? !!a.pump_runs.heating : !!(h && h.heat && a.mode === "active"))) : !!(h && h.heat);
+    const water = now && known && (pu.state === "hot_water" || pu.state === "defrost");
+    const room = now || !h ? a.room : h.room, lo = Math.min(nn(a.night_min, 18), nn(a.comfort, 20)), top = Math.max(nn(a.store_max, 22), lo + 0.5);
+    const has = room !== null && room !== undefined && !isNaN(room), fill = has ? clamp((room - lo) / (top - lo), 0, 1) : 0;
+    const hm = this._sib("house_model"), cap = hm && hm.attributes && hm.attributes.storage_kwh_per_k;
+    const store = !has ? "" : (cap > 0 ? this._nt("stored", { v: this._num(Math.max(0, room - lo) * cap, 0) }) : this._nt("stored_p", { v: this._num(fill * 100, 0) }));
+    let pt = this._nt("rest"), ps = this._nt("pump");
+    if (now && lost) pt = "\u2014";
+    else if (now && water) { pt = this._et(pu.state === "defrost" ? "st_defrost" : "st_dhw"); pt = pt.charAt(0).toUpperCase() + pt.slice(1); }
+    else if (heat && now && known && typeof pu.in_kw === "number") { pt = `${this._num(pu.in_kw * 1000, 0)} W`; ps = typeof pu.cop === "number" ? `COP ${this._num(pu.cop, 1)}` : ps; }
+    else if (heat && !now) { pt = `${this._num(h.kwh * 1000, 0)} W`; ps = this._nt("planned"); }
+    else if (heat) pt = this._nt("heats");
+    const temps = now && heat && known && typeof pu.supply === "number" ? [this._deg(pu.supply), this._deg(pu.return)] : (!now && heat && a.opentherm ? [this._deg(h.sp), ""] : ["", ""]);
+    const want = h ? h.min : a.comfort, wl = this._nt(h && !h.day ? "eco_v" : "comfort_v", { v: this._deg(want) });
+    const rad = (x) => `<g transform="translate(${x} 122)">${[0, 1, 2, 3, 4].map((k) => `<rect x="${k * 11}" width="8" height="30" rx="4"/>`).join("")}</g>`;
+    const X0 = 112, X1 = 360, Y0 = 158, SH = 30, fx = X0 + (X1 - X0) * Math.max(0.04, fill);
+    return `<div class="nscene${heat ? " heat" : ""}${water ? " water" : ""}" data-k="scene"><svg viewBox="0 0 390 206" aria-hidden="true">` +
+      `<defs><linearGradient id="rn-g" x1="0" x2="1" y1="0" y2="0"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient>` +
+      `<clipPath id="rn-s"><rect x="${X0}" y="${Y0}" width="${X1 - X0}" height="${SH}" rx="9"/></clipPath></defs>` +
+      `<path d="M112 72V${Y0}H360V72L236 19Z" class="sky"/><path d="M112 ${Y0}V76M360 ${Y0}V76" class="wall w6"/><path d="M98 74L236 14L374 74" class="wall w8"/>` +
+      (floor ? "" : `<g class="rad">${rad(136)}${rad(284)}</g>`) +
+      `<rect x="${X0}" y="${Y0}" width="${X1 - X0}" height="${SH}" rx="9" class="slab"/>` +
+      (has ? `<rect x="${X0}" y="${Y0}" width="${(fx - X0).toFixed(1)}" height="${SH}" class="fill" clip-path="url(#rn-s)"/>` : "") +
+      `<path d="M74 165H112M74 181H112" class="pipe"/>` +
+      `<rect x="16" y="142" width="58" height="50" rx="7" class="unit"/><circle cx="40" cy="167" r="18" class="hole"/><path d="M63 156h6M63 162h6M63 168h6M63 174h6" class="vent"/></svg>` +
+      `<svg class="fan" viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0 0c-1-4 0-7 3-7 2 2 0 5-3 7c4-1 7 0 7 3-2 2-5 0-7-3c1 4 0 7-3 7-2-2 0-5 3-7c-4 1-7 0-7-3 2-2 5 0 7 3z"/></svg>` +
+      `<span class="rise${floor ? "" : " low"}"><s></s></span>` +
+      `<div class="nt big"><b>${this._deg(room)}</b><small>${wl}</small></div>` +
+      `<button class="nt punit${water ? " sm" : ""}${this._open === "pump" ? " on" : ""}" data-open="pump" aria-expanded="${this._open === "pump"}"><b>${pt}</b><small>${ps}</small></button>` +
+      (temps[0] ? `<span class="nt tin">${temps[0]}</span>` : "") + (temps[1] ? `<span class="nt tout">${temps[1]}</span>` : "") +
+      (store ? `<div class="nstore"><b>${store}</b> <span>${cap > 0 ? this._nt("above", { v: this._deg(lo) }) : this._nt(floor ? "heat_floor" : "heat_house")}</span></div>` : "") + `</div>`;
+  },
+
+  // ---------------------------------------------------------------- one graph for ahead and back
+  // hs: [{ t, room, exp, min, heat (0..1), price, guess, sun, frost, mark }]; the size is in the card's own pixels
+  _nGraph(id, hs, o) {
+    const n = hs.length, W = this._nWidth(), L = 38, R = 4, w = (W - L - R) / n, TOP = 14, BOT = 124, PB = 156, H = 176;
+    const ok = (v) => v !== null && v !== undefined && !isNaN(v), X = (i) => L + i * w;
+    const vs = []; hs.forEach((h) => [h.room, h.min, h.exp].forEach((v) => { if (ok(v)) vs.push(v); }));
+    if (!vs.length) return "";
+    const lo = Math.min.apply(null, vs) - 0.4, hi = Math.max.apply(null, vs) + 0.3, Y = (v) => TOP + (hi - v) / Math.max(0.8, hi - lo) * (BOT - TOP);
+    const f = (v) => v.toFixed(1);
+    let g = "";
+    // heating: one soft block per stretch, darker where more heat goes in
+    let i = 0;
+    while (i < n) {
+      if (!(hs[i].heat > 0)) { i++; continue; }
+      let j = i; while (j < n && hs[j].heat > 0) j++;
+      g += `<rect x="${f(X(i))}" y="4" width="${f(Math.max(2, X(j) - X(i)))}" height="${BOT + 2}" rx="${Math.min(9, (X(j) - X(i)) / 2).toFixed(1)}" class="hb"/>`;
+      for (let k = i; k < j; k++) g += `<rect x="${f(X(k))}" y="${f(BOT + 6 - 26 * hs[k].heat)}" width="${f(w + 0.3)}" height="${f(26 * hs[k].heat)}" class="hq"/>`;
+      if (X(j) - X(i) > o.word.length * 6.4 + 10) g += `<text x="${f((X(i) + X(j)) / 2)}" y="${BOT}" text-anchor="middle" class="hw">${o.word}</text>`;
+      i = j;
+    }
+    // two quiet lines with their temperature: enough to read the height of the room line
+    const step = hi - lo > 6 ? 2 : (hi - lo > 2.4 ? 1 : 0.5);
+    for (let v = Math.ceil(lo / step) * step; v < hi; v += step) if (Y(v) > TOP - 6 && Y(v) < BOT + 2)
+      g += `<path d="M${L} ${f(Y(v))}H${W - R}" class="ng"/><text x="${L - 6}" y="${f(Y(v) + 4)}" text-anchor="end" class="na1">${this._deg(v, step < 1 ? 1 : 0)}</text>`;
+    let m = "", pm = null;                    // what is wanted at least: comfort in its hours, eco outside them
+    hs.forEach((h, k) => { if (!ok(h.min)) { pm = null; return; } m += `${pm === null ? "M" : "L"}${f(X(k))} ${f(Y(h.min))}L${f(X(k + 1))} ${f(Y(h.min))}`; pm = h.min; });
+    g += `<path d="${m}" class="nm"/>`;
+    const line = (key) => {
+      const parts = []; let cur = null;
+      hs.forEach((h, k) => { if (!ok(h[key])) { cur = null; return; } if (!cur) { cur = []; parts.push(cur); } cur.push([X(k + 0.5), Y(h[key])]); });
+      return parts.map((p) => p.map((q, k) => {
+        if (!k) return `M${f(q[0])} ${f(q[1])}`;
+        if (n > 60) return `L${f(q[0])} ${f(q[1])}`;
+        const c = f((p[k - 1][0] + q[0]) / 2);
+        return `C${c} ${f(p[k - 1][1])} ${c} ${f(q[1])} ${f(q[0])} ${f(q[1])}`;
+      }).join("")).join("");
+    };
+    const rl = line("room");
+    if (hs.every((h) => ok(h.room))) g += `<path d="${rl}L${f(X(n - 0.5))} ${BOT + 6}L${f(X(0.5))} ${BOT + 6}Z" class="nar"/>`;
+    if (o.exp) g += `<path d="${line("exp")}" class="ne"/>`;
+    g += `<path d="${rl}" class="nr"/>`;
+    // the price: height and colour both tell it (not only the colour)
+    const pr = hs.map((h) => h.price).filter(ok), pmin = Math.min.apply(null, pr), pmax = Math.max.apply(null, pr), even = pmax - pmin < Math.max(0.5, Math.abs(pmax) * 0.04);
+    hs.forEach((h, k) => {
+      if (!ok(h.price)) return;
+      const r = even ? 0.4 : (h.price - pmin) / (pmax - pmin), ph = 6 + r * 16;
+      g += `<rect x="${f(X(k) + (w > 5 ? 0.8 : 0))}" y="${f(PB - ph)}" width="${f(Math.max(0.8, w - (w > 5 ? 1.6 : 0)))}" height="${f(ph)}" rx="${w > 8 ? 3 : 0}" class="np ${even ? "npm" : (r < 0.34 ? "npl" : (r < 0.67 ? "npm" : "nph"))}${h.guess ? " guess" : ""}"/>`;
+      if (h.sun) g += `<rect x="${f(X(k) + 0.8)}" y="${PB + 1.5}" width="${f(Math.max(0.8, w - 1.6))}" height="2.5" rx="1" class="nsun"/>`;
+      if (h.frost) g += `<text x="${f(X(k + 0.5))}" y="12" text-anchor="middle" class="nfr">\u2744</text>`;
+      if (h.mark) g += `<circle cx="${f(X(k + 0.5))}" cy="8" r="3.5" class="nmk"/>`;
+    });
+    const every = n > 60 ? 24 : (n > 30 ? 12 : (n > 14 ? 4 : 2));
+    hs.forEach((h, k) => {
+      const d = new Date(h.t);
+      if (d.getHours() % every) return;
+      const x = n > 60 ? X(k + 12) : X(k), txt = n > 60 ? dayFmt(this._lang()).format(d) : this._nH(d);
+      if (x > L + 8 && x < W - 16) g += `<text x="${f(x)}" y="${H - 3}" text-anchor="middle" class="na1">${txt}</text>`;
+      if (n > 60) g += `<path d="M${f(X(k))} ${TOP}V${PB}" class="ng"/>`;
+    });
+    const s = clamp(nn(o.sel, 0), 0, n - 1);
+    if (o.sel !== null && ok(hs[s].room)) g += `<path d="M${f(X(s + 0.5))} ${f(Y(hs[s].room) + 7)}V${PB}" class="nc"/><circle cx="${f(X(s + 0.5))}" cy="${f(Y(hs[s].room))}" r="6.5" class="ndot"/>`;
+    return `<svg class="ngr" viewBox="0 0 ${W} ${H}" data-k="g-${id}">${g}<rect class="nhit" data-n="${n}" data-g="${id}" x="${L}" y="0" width="${W - L - R}" height="${H - 14}"/></svg>`;
+  },
+  _nWide() { return (this._chartW || 0) >= 720; },
+  _nWidth() {
+    const w = this._chartW || 390, inner = w - 36;
+    return Math.round(clamp(this._nWide() && this._nTabNow() === "now" ? (inner - 32) / 2 : inner, 260, 1500));
+  },
+  _nPriceLine(hs) {
+    const p = hs.map((h) => h.price).filter((v) => typeof v === "number"); if (!p.length) return "";
+    const a = Math.min.apply(null, p), b = Math.max.apply(null, p);
+    return this._nt(b - a < Math.max(0.5, Math.abs(b) * 0.04) ? "flat" : "prices", { a: this._num(a, 0), b: this._num(b, 0) });
+  },
+
+  // ---------------------------------------------------------------- tab Now
+  _nNow(a) {
+    const hs = this._nHours(a), bs = this._nBlocks(hs), i = hs.length ? clamp(this._at || 0, 0, hs.length - 1) : 0, hd = this._nHead(a, hs, bs, i);
+    const chart = this._show("chart") && hs.length;
+    // another hour: the block keeps its height (the graph stays under the finger), the reason moves below the graph
+    let left = `<div class="nhead${i ? " ahead" : ""}" data-k="nhead"${i && this._headH ? ` style="height:${this._headH}px"` : ""}>${i ? `<button class="nback" data-nnow="1"><ha-icon icon="mdi:arrow-left"></ha-icon>${this._nt("tonow")}</button>` : ""}` +
+      `<h2 class="nh1">${i ? `<small>${this._nt("at", { t: this._hm(new Date(hs[i].t)) })}</small>` : ""}${hd.h}</h2>${i ? "" : `<p class="nwhy">${hd.w}</p>`}</div>`;
+    if (this._show("tiles")) left += this._nScene(a, hs, i);
+    if (this._open === "pump") left += `<div class="nsheet" data-k="sh-pump">${this._nClose()}${this._pumpPanel(a)}</div>`;
+    if (a.rooms && a.rooms.length) left += this._rooms(a.rooms);
+    if (this._show("status")) left += this._nActions(a);
+    let right = "";
+    if (chart) right = this._nAhead(a, hs, i, hd.w) + this._nSteps(a, hs, bs, i) + this._nFold("table", this._nt("table"), () => `<div class="ptable">${this._tableAhead(a)}</div>`);
+    if (this._nWide()) left += this._nSaving(a); else right += this._nSaving(a);
+    if (this._show("footer")) right += this._footer(a);
+    return `<div class="ncols"><div class="ncol" data-k="left">${left}</div>${right ? `<div class="ncol" data-k="right">${right}</div>` : ""}</div>`;
+  },
+  _nClose() { return `<button class="nx" data-nclose="1" aria-label="${this._nt("close")}"><ha-icon icon="mdi:close"></ha-icon></button>`; },
+  _nAhead(a, hs, i, why) {
+    const own = a.own_kw || [], dfm = a.defrost_min || [], mx = Math.max.apply(null, hs.map((h) => h.kwh).concat([0.1]));
+    const g = hs.map((h) => ({ t: h.t, room: h.room, min: h.min, heat: h.heat ? Math.max(0.25, h.kwh / mx) : 0, price: h.c, guess: h.guess, sun: own[h.i] > 0.05, frost: dfm[h.i] >= 5 }));
+    const h = hs[i], ot = !!a.opentherm;
+    const info = [`<b>${i ? this._hm(new Date(h.t)) : this._t("now")}</b>`, `${this._t("room")} <b>${this._deg(i ? h.room : nn(a.room, h.room))}</b>`,
+      ot ? (h.heat ? this._nt("st_water", { v: `<b>${this._deg(h.sp)}</b>` }) : this._nt("rest")) : `${this._t("thermostat")} <b>${this._deg(h.sp)}</b>`,
+      `<b>${this._num(h.tariff, 0)} ct</b>`].concat(h.kwh >= 0.05 ? [this._money(h.kwh * h.c / 100)] : []);
+    const leg = [this._nPriceLine(g), this._nt("minline")].concat(g.some((x) => x.guess) ? [this._nt("guess")] : [], g.some((x) => x.sun) ? [this._nt("sun")] : [], g.some((x) => x.frost) ? ["\u2744 " + this._nt("frost")] : []);
+    return `<div class="nsec" data-k="ahead"><h3>${this._nt("day")}<small>${this._nt("slide")}</small></h3><div class="ninfo">${info.join(" \u00b7 ")}</div>` +
+      this._nGraph("plan", g, { sel: i, word: this._nt(a.mode === "active" ? "heats" : "would") }) + `${i ? `<p class="nwhy">${why}</p>` : `<p class="nleg">${leg.join(" \u00b7 ")}</p>`}</div>`;
+  },
+  _nSteps(a, hs, bs, i) {
+    const dear = hs.length ? hs.map((h) => h.c).sort((x, y) => x - y)[Math.floor(hs.length * 0.7)] : 0;
+    const MAX = 5, list = bs.slice(0, MAX).map((b, k) => {
+      const c = this._num(b.c, 0), on = i >= b.i && i < b.i + b.hs.length, end = b.hs[b.hs.length - 1].room;
+      const name = this._nt("st_" + b.kind);
+      const sub = b.heat ? this._nt("st_sub", { c, e: this._money(b.cost) })
+        : this._nt(b.c >= dear && bs.length > 1 ? "st_dear" : (end < b.hs[0].room - 0.4 ? "st_cool" : "st_enough"), { c, v: this._deg(end) });
+      return `<li class="k-${b.kind}${on ? " on" : ""}"><button data-nat="${b.i}" aria-pressed="${on}"><i><ha-icon icon="${N_ICON[b.kind]}"></ha-icon></i>` +
+        `<span class="nst">${this._nt("till", { a: k ? this._nH(new Date(b.t)) : this._t("now"), b: this._nH(new Date(b.e)) })}</span><span class="nsn"><b>${name}</b><small>${sub}</small></span></button></li>`;
+    });
+    return `<ol class="nsteps" data-k="steps">${list.join("")}</ol>` + (bs.length > MAX ? `<p class="nleg" data-k="more">${this._nt("more", { n: bs.length - MAX })}</p>` : "");
+  },
+  _nSaving(a) {
+    const v = this._savingNow(a), sm = this._sib("saving_month"), at = (sm && sm.attributes) || {};
+    const mv = typeof at.estimated === "number" ? at.estimated : (sm ? parseFloat(sm.state) : NaN), row = [];
+    if (v !== null) row.push([this._nt(v < -0.005 ? "costs_more" : "saves"), v]);
+    if (!isNaN(mv)) row.push([this._nt(mv < -0.005 ? "saved_neg" : "saved"), mv]);
+    if (!row.length) return "";
+    const on = this._open === "saving";
+    return `<div data-k="saving"><button class="nrow" data-open="saving" aria-expanded="${on}"><span>${row.map((r) => `<span class="nrl"><span>${r[0]}</span><b class="${r[1] < -0.005 ? "bad" : "good"}">${this._money(Math.abs(r[1]))}</b></span>`).join("")}</span>` +
+      `<ha-icon icon="mdi:chevron-${on ? "up" : "down"}"></ha-icon></button>${on ? `<div class="nsheet">${this._savingPanel(a)}</div>` : ""}</div>`;
+  },
+  // The three buttons, and the choice each of them opens
+  _nActions(a) {
+    if (a.mode !== "active" || !this._siblings().mode) return "";
+    const after = (iso) => iso && new Date(iso) > new Date(), paused = after(a.paused_until), away = after(a.away_until), warm = a.warm_to !== null && a.warm_to !== undefined;
+    const b = (key, icon, label, end) => (end ? `<button class="nact on" data-ncall="${end}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`
+      : `<button class="nact${this._open === key ? " open" : ""}" data-open="${key}" aria-expanded="${this._open === key}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`);
+    let h = `<div class="nacts" data-k="acts">` + (warm ? b("warm", "mdi:fire-off", this._nt("a_warm_end"), "warm_up_end") : b("warm", "mdi:fire", this._nt("a_warm"))) +
+      (paused ? b("pause", "mdi:play", this._nt("a_resume"), "resume") : b("pause", "mdi:pause", this._nt("a_pause"))) +
+      (away ? b("away", "mdi:home-heart", this._nt("a_home"), "home") : b("away", "mdi:bag-suitcase", this._nt("a_away"))) + `</div>`;
+    const sheet = (key, q, body, x) => `<div class="nsheet" data-k="sh-${key}">${this._nClose()}<p class="nq">${q}</p>${body}${x ? `<p class="nleg">${x}</p>` : ""}</div>`;
+    const hrs = (n) => (n === 1 ? this._nt("hour1") : this._nt("hours", { n }));
+    if (this._open === "warm" && !warm) {
+      const base = Math.max(nn(a.comfort, 20), nn(a.room, 0)), H = this._warmH || 2, opts = [0.5, 1, 1.5, 2].map((d) => Math.min(25, Math.round((base + d) * 2) / 2)).filter((v, k, l) => l.indexOf(v) === k);
+      h += sheet("warm", this._nt("q_warm"), `<div class="nseg" data-k="wh">${[1, 2, 4].map((n) => `<button data-nwh="${n}" class="${n === H ? "on" : ""}" aria-pressed="${n === H}">${hrs(n)}</button>`).join("")}</div>` +
+        `<div class="nch" data-k="wt">${opts.map((v) => `<button data-nwarm="${v}">${this._deg(v)}</button>`).join("")}</div>`);
+    }
+    if (this._open === "pause" && !paused) h += sheet("pause", this._nt("q_pause"), `<div class="nch">${[1, 2, 4, 8].map((n) => `<button data-npause="${n}">${hrs(n)}</button>`).join("")}</div>`);
+    if (this._open === "away" && !away) h += sheet("away", this._nt("q_away"), `<div class="nch">${[1, 3, 7].map((d) => `<button data-naway="${d}">${this._t("away_" + d)}</button>`).join("")}</div>` +
+      `<div class="nuntil"><label>${this._nt("until")} <input type="datetime-local" class="tm" data-nuntil="1" value="${this._esc(this._until || "")}"></label><button data-ngo="1"${this._until ? "" : " disabled"}>${this._nt("go")}</button></div>`, this._nt("x_away"));
+    return h;
+  },
+  _nMode(a, ready) {
+    const mode = a.mode || "shadow", opt = (m, icon) => `<button class="mopt nm1${m === mode ? " on" : ""}" data-m="${m}" aria-pressed="${m === mode}"><ha-icon icon="${icon}"></ha-icon><span><b>${this._t("mo_" + m)}</b>` +
+      `<small>${this._armed === m ? this._t("mo_sure") : (m === "active" && a.opentherm ? this._nt("mh_ot") : this._t("mh_" + m))}</small></span></button>`;
+    return `<div class="nsheet" data-k="sh-mode">${this._nClose()}<p class="nq">${this._nt("mode_t")}</p>${opt("active", "mdi:auto-fix")}${opt("shadow", "mdi:eye-outline")}${opt("off", "mdi:power")}${this._etaLine(a)}` +
+      (mode === "shadow" && ready && ready.state === "on" ? `<p class="nleg good">${this._t("n_ready_t")}</p>` : "") + `</div>`;
+  },
+
+  // ---------------------------------------------------------------- tab Look back
+  _nBack() {
+    if ((!this._hist || Date.now() - (this._histAt || 0) > 300000) && !this._retryWait(this._histErrAt)) this._fetchHist();
+    if (!this._hist) return `<div class="na">${this._esc(this._histErr || this._t("h_loading"))}</div>`;
+    const s = this._histSlice(), seg = `<div class="nseg rng" data-k="rng">${[24, 48, 168].map((r) => `<button data-nr="${r}" class="${this._range === r ? "on" : ""}" aria-pressed="${this._range === r}">${r === 24 ? this._nt("hours", { n: 24 }) : this._nt("days", { n: r / 24 })}</button>`).join("")}</div>`;
+    if (!s.hours.length) return seg + `<div class="na">${this._t("h_nodata")}</div>`;
+    const st = this._histStats(s), rooms = s.hours.map((h) => h.T), night = nn(this._hass.states[this._config.entity].attributes.night_min, null), comfort = nn(s.d.comfort, 20.5);
+    const dayH = s.hours.some((h) => h.day);
+    const txt = [this._nt("b_room", { a: this._deg(Math.min.apply(null, rooms)), b: this._deg(Math.max.apply(null, rooms)) })]
+      .concat(dayH ? [st.below ? this._nt("b_below", { m: this._dur(st.below) }) : this._nt("b_ok")] : []).join(" ");
+    const qm = Math.max.apply(null, s.hours.map((h) => h.q || 0).concat([0.5])), by = {};
+    s.hours.forEach((h) => { by[h.ts] = h; });
+    const marks = {}; s.events.forEach((e) => { if (["by_hand", "mode", "pause", "window"].indexOf(e.kind) >= 0) marks[Math.floor(e.ts / 3600) * 3600] = 1; });
+    const g = []; for (let k = 0; k < this._range; k++) {
+      const ts = s.t0 + k * 3600, h = by[ts] || {};
+      g.push({ ts, h: by[ts], t: ts * 1000, room: nn(h.T, null), exp: nn(h.p6, null), min: h.T === undefined ? null : (h.day ? comfort : night), heat: h.q >= 0.2 ? Math.max(0.2, h.q / qm) : 0, price: h.p_grid === undefined || h.p_grid === null ? null : h.p_grid * 100, sun: h.own > 0.05, mark: marks[ts] });
+    }
+    let sel = g.findIndex((x) => x.ts === this._hAt); if (sel < 0) { sel = g.length - 1; while (sel > 0 && !(g[sel].h && typeof g[sel].h.q === "number")) sel--; }
+    const h = g[sel].h, info = h ? [`<b>${this._hm(new Date(h.ts * 1000))}</b>`, `${this._t("room")} <b>${this._deg(h.T)}</b>${h.p6 !== null && h.p6 !== undefined ? ` (${this._nt("expected")} ${this._deg(h.p6)})` : ""}`,
+      `${this._num(h.q || 0, 1)} kWh ${this._et("heat").toLowerCase()}`, `<b>${this._num((h.p_grid || 0) * 100, 0)} ct</b>`].join(" \u00b7 ") + (h.reason ? `<br>${this._why(h.reason, h.args || {}, "")}` : "") : "\u2014";
+    const tile = (l, v, x, cls) => `<div class="ntile"><small>${l}</small><b class="${cls || ""}">${v}</b><small>${x}</small></div>`;
+    return seg + `<div class="nhead" data-k="nhead"><h2 class="nh1">${st.cost !== null ? this._nt("b_title", { v: this._money(st.cost) }) : this._nt("b_none")}</h2><p class="nwhy">${txt}</p></div>` +
+      `<div class="nsec" data-k="bgraph"><div class="ninfo two">${info}</div>${this._nGraph("back", g, { sel, exp: true, word: this._nt("did") })}<p class="nleg">${[this._nPriceLine(g), this._nt("minline"), this._nt("b_exp")].join(" \u00b7 ")}</p></div>` +
+      `<div class="ntiles" data-k="btiles">${st.sav !== null ? tile(this._nt(st.sav < -0.005 ? "b_more" : "b_saved"), this._money(Math.abs(st.sav)), this._nt("b_saved_s"), st.sav < 0 ? "bad" : "good") : ""}` +
+      tile(this._nt("b_low"), this._deg(st.low), this._nt("b_low_s")) + (st.mae !== null ? tile(this._nt("b_acc"), `\u00b1 ${this._deg(st.mae)}`, this._nt("b_acc_s")) : "") +
+      tile(this._nt("b_starts"), st.roost + st.hand, this._nt("b_starts_s", { r: st.roost, h: st.hand })) + `</div>` + this._shadowSum(s) + this._srcLine(s.hours) +
+      this._nFold("log", this._nt("b_log"), () => { const keep = this._logOpen; this._logOpen = true; const x = this._histItems(s).length ? this._histLog(s) : `<p class="nleg">${this._nt("b_quiet")}</p>`; this._logOpen = keep; return x; }) +
+      this._nFold("days", this._nt("b_days"), () => `<div class="ptable">${this._tableBack()}</div>`) +
+      this._nFold("full", this._nt("b_full"), () => this._histChart(s)) +
+      `<button class="nbtn rep" data-k="rep"><ha-icon icon="mdi:file-download-outline"></ha-icon>${this._nt("b_report")}</button>`;
+  },
+
+  // ---------------------------------------------------------------- tab Energy
+  _nEnergy(a) {
+    const per = this._ePer || "day", got = this._eData && this._eData[per];
+    if ((!got || Date.now() - got.at > 300000) && this._eLoading !== per && !this._retryWait(this._eErrAt)) this._fetchEnergy(per);
+    const seg = `<div class="nseg" data-k="eseg">${["hour", "day", "week", "month"].map((p) => `<button data-nep="${p}" class="${per === p ? "on" : ""}" aria-pressed="${per === p}">${this._et(p)}</button>`).join("")}</div>`;
+    let body;
+    const all = got ? (got.d.rows || []) : [], used = (r) => r.e_heat + r.e_dhw + r.e_ind + r.e_rest;
+    const rows = all.filter((r) => used(r) + r.q_heat > 0.005);
+    if (!got) body = `<div class="na" data-k="ena">${this._esc(this._eErr || this._et("loading"))}</div>`;
+    else if (!rows.length) body = `<div class="na" data-k="ena">${this._et("none")}</div>`;
+    else {
+      const show = rows.slice(-({ hour: 24, day: 21, week: 16, month: 13 }[per])), lastR = show[show.length - 1];
+      const r = show.find((x) => String(x.start) === this._eSel) || lastR, k = show.indexOf(r), q = r.q_heat - r.q_def + r.q_dhw, e = used(r);
+      const money = show.some((x) => x.cost !== null && x.cost !== undefined), v = money && r.cost !== null && r.cost !== undefined ? this._money(r.cost) : `${this._num(e, 1)} kWh`;
+      const span = { hour: 3600, day: 86400, week: 604800, month: 2764800 }[per], cur = r === lastR && Date.now() / 1000 < r.start + span;
+      body = `<div class="nhead" data-k="nhead"><h2 class="nh1">${cur ? this._nt("e_" + per, { v }) : this._nt("e_old", { p: this._eLabel(r, per, true), v })}</h2>` +
+        `<p class="nwhy">${q > 0.05 && e > 0.05 ? this._nt("e_sub", { e: this._num(e, 1), q: this._num(q, 1), c: this._num(q / e, 1) }) : this._nt("e_sub0", { e: this._num(e, 1) })}</p></div>` +
+        `<div class="nsec" data-k="ebars"><h3>${this._nt("e_scope")}<small>${this._nt("e_tap")}</small></h3>${this._nBars(show, per, k, money)}</div>` +
+        `<div class="ncard" data-k="edet">${this._eDetail(r, k > 0 ? show[k - 1] : null)}</div>` +
+        this._nFold("etable", this._nt("e_table"), () => this._energyBody());
+    }
+    const hc = this._sib("heating_curve");
+    return seg + body + (this._sib("saving_month") || this._sib("saving_next_24h") ? this._nFold("esave", this._nt("e_save"), () => this._savingPanel(a)) : "") +
+      (hc && hc.attributes && hc.attributes.points ? this._nFold("curve", this._nt("e_curve"), () => this._curveView()) : "");
+  },
+  _nBars(rows, per, sel, money) {
+    const W = this._nWidth(), H = 160, TOP = 6, B = 24, n = rows.length, w = W / n, f = (v) => v.toFixed(1), g3 = (r) => (money ? [r.cost_heat, r.cost_dhw, nn(r.cost_ind, 0) + nn(r.cost_rest, 0)] : [r.e_heat, r.e_dhw, r.e_ind + r.e_rest]).map((v) => Math.max(0, v || 0));
+    const tot = rows.map((r) => g3(r).reduce((x, y) => x + y, 0)), mx = Math.max.apply(null, tot.concat([0.01])), bw = Math.min(46, w - (w > 9 ? 4 : 1)), rx = bw > 10 ? 5 : 2;
+    let g = "";
+    const every = Math.ceil(n / Math.floor(W / (per === "month" ? 46 : 40)));
+    rows.forEach((r, i) => {
+      const x = i * w + (w - bw) / 2; let y = H - B;
+      const parts = g3(r), full = tot[i] / mx * (H - TOP - B);
+      g += `<g class="nb${i === sel ? " on" : ""}" clip-path="url(#rn-b${i})"><clipPath id="rn-b${i}"><rect x="${f(x)}" y="${f(H - B - full)}" width="${f(bw)}" height="${f(Math.max(1, full))}" rx="${rx}"/></clipPath>` +
+        parts.map((v, k) => { const h = v / mx * (H - TOP - B); y -= h; return h > 0.2 ? `<rect x="${f(x)}" y="${f(y)}" width="${f(bw)}" height="${f(h + 0.3)}" class="b${k}"/>` : ""; }).join("") + `</g>`;
+      const t = new Date(r.start * 1000), lab = per === "hour" ? String(t.getHours()) : (per === "day" ? String(t.getDate()) : (per === "week" ? this._eLabel(r, per).replace(/\D+/g, "") : t.toLocaleDateString(this._locale(), { month: "short" })));
+      if ((n - 1 - i) % every === 0) g += `<text x="${f(i * w + w / 2)}" y="${H - 7}" text-anchor="middle" class="na1${i === sel ? " sel" : ""}">${lab}</text>`;
+      g += `<rect x="${f(i * w)}" y="0" width="${f(w)}" height="${H}" class="nbh" data-nbar="${r.start}"/>`;
+    });
+    return `<svg class="ngr" viewBox="0 0 ${W} ${H}" data-k="g-bars-${per}">${g}</svg><p class="nleg nkeys"><span><i class="b0"></i>${this._nt("e_heat")}</span><span><i class="b1"></i>${this._nt("e_dhw")}</span><span><i class="b2"></i>${this._nt("e_rest")}</span></p>`;
+  },
+
+  // ---------------------------------------------------------------- tab Comfort
+  _nv(key, a) { return this._drag && this._drag.key === key && this._drag.v !== undefined ? this._drag.v : Number(this._val(key, a)); },
+  _nScale(a) {
+    if (this._drag && this._drag.scale) return this._drag.scale;
+    return [Math.min(17, Math.floor(this._nv("night_min", a)) - 2), Math.max(24, Math.ceil(this._nv("store_max", a)) + 1)];
+  },
+  _nComfort(a) {
+    const keys = ["night_min", "comfort", "store_max"], v = keys.map((k) => this._nv(k, a)), sc = this._nScale(a), px = (x) => clamp((x - sc[0]) / (sc[1] - sc[0]) * 100, 0, 100);
+    const lab = ["c_eco", "c_comfort", "c_top"], p = v.map(px), pend = this._pend || {}, near = p[2] - p[0] < 20 ? " near close" : (p[2] - p[0] < 34 ? " near" : "");
+    // two values close together: the dots stand side by side, so each can still be taken
+    const wd = this._nWidth() - 28, g0 = (p[1] - p[0]) * wd / 100, g2 = (p[2] - p[1]) * wd / 100, off = [Math.min(0, g0 - 30), 0, Math.max(0, 30 - g2)];
+    const err = keys.map((k) => pend[k] && pend[k].err).filter(Boolean)[0];
+    const thumbs = keys.map((k, i) => `<button class="nth th${i}${pend[k] && !pend[k].err ? " pend" : ""}" style="left:calc(${p[i].toFixed(2)}% + ${off[i].toFixed(0)}px)" data-nth="${k}" role="slider" aria-label="${this._nt(lab[i])}" aria-valuemin="${sc[0]}" aria-valuemax="${sc[1]}" aria-valuenow="${v[i]}" aria-valuetext="${this._num(v[i], 1)}${DEG}"><i></i></button>` +
+      `<span class="ntl tl${i}${near}" style="left:${p[i].toFixed(2)}%"><b>${this._deg(v[i])}</b> ${this._nt(lab[i])}</span>`).join("");
+    let h = `<div class="nhead" data-k="nhead"><h2 class="nh1">${this._nt("c_title", { a: this._deg(v[1]), b: this._deg(v[0]) })}</h2><p class="nwhy">${this._nt("c_sub")}</p></div>` +
+      `<div class="nrange" data-k="range"><u></u><u class="in" style="left:${p[0].toFixed(2)}%;right:${(100 - p[2]).toFixed(2)}%"></u>${thumbs}</div>${err ? `<p class="serr">${this._esc(err)}</p>` : ""}${this._adviceLine(a)}` + this._nWeek(a);
+    const pc = pend.control, control = pc && !pc.err ? pc.v : a.control;
+    h += this._nFold("cmore", this._nt("c_more"), () => `<div class="spanel">${this._numRow("comfort", a, this._t("s_comfort"))}${this._numRow("store_max", a, this._t("s_store"))}${this._numRow("night_min", a, this._t("s_night_min"))}` +
+      `${a.weekly_comfort ? "" : this._numRow("day_from", a, this._st("from")) + this._numRow("day_to", a, this._st("to"))}${this._numRow("day_min", a, this._t("s_day_min"))}` +
+      (control === "opentherm" ? "" : this._numRow("lowest_setpoint", a, this._t("s_lowest")) + (a.hybrid ? "" : this._numRow("max_above_room", a, this._t("s_above")))) + `</div>`);
+    h += this._nFold("csteer", this._nt("c_steer"), () => this._ctrlPanel(a) + this._steerSettings(a));
+    h += this._nFold("csys", this._nt("c_system"), () => `<div class="pline">${this._t(a.pump ? "n_sensors_ok" : "n_sensors_none")}</div><button class="nbtn week-settings"><ha-icon icon="mdi:cog-outline"></ha-icon>${this._t("n_configure")}</button>`);
+    return h + `<div class="spanel ndes" data-k="design">${this._designRow()}</div>`;
+  },
+  _nWeek(a) {
+    const weekly = !!a.weekly_comfort || !!this._wkOpen, names = this._t("w_days").split(","), today = (new Date().getDay() + 6) % 7;
+    const seg = (s, e, cls, txt) => `<i class="blk${cls || ""}" style="left:${(s / 14.4).toFixed(2)}%;width:${((e - s) / 14.4).toFixed(2)}%">${txt || ""}</i>`;
+    const hd = (id, m, lb) => `<button class="nwh" data-nwh1="${id}" style="left:${(m / 14.4).toFixed(2)}%" role="slider" aria-label="${lb}" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="${m}" aria-valuetext="${this._clock(m % 1440)}"></button>`;
+    const times = (s, e) => (e - s >= 330 ? `<b>${this._clock(s % 1440)}</b><b>${this._clock(e % 1440)}</b>` : "");
+    const axis = `<div class="nax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`;
+    let h = `<div class="nsec" data-k="nweek"><h3>${this._nt("c_when")}</h3><div class="nseg"><button data-nweekly="0" class="${weekly ? "" : "on"}" aria-pressed="${!weekly}">${this._nt("c_same")}</button><button data-nweekly="1" class="${weekly ? "on" : ""}" aria-pressed="${weekly}">${this._nt("c_diff")}</button></div>`;
+    if (!weekly) {
+      const s = this._nv("day_from", a) * 60, e = this._nv("day_to", a) * 60;
+      return h + `<div class="nwk one"><div class="nwr"><span>${this._nt("c_every")}</span><div class="nwb">${seg(s, e, "", times(s, e))}${hd("from", s, this._st("from"))}${hd("to", e, this._st("to"))}</div></div></div>${axis}</div>`;
+    }
+    const wk = this._weekDraft(a), dirty = !!this._wkEdit || !a.weekly_comfort;
+    h += `<p class="nleg">${this._nt("c_drag")}</p><div class="nwk">` + WEEKDAYS.map((d, i) => {
+      let b = "", hs = "";
+      wk[WEEKDAYS[(i + 6) % 7]].forEach((p) => { if (p[1] < p[0] && p[1] > 0) b += seg(0, p[1], " over"); });
+      wk[d].forEach((p, j) => {
+        const over = p[1] <= p[0];
+        b += seg(p[0], over ? 1440 : p[1], "", times(p[0], over ? 1440 : p[1]));
+        if (!over) hs += hd(`${i}:${j}:0`, p[0], `${names[i]} ${this._st("from")}`) + hd(`${i}:${j}:1`, p[1], `${names[i]} ${this._st("to")}`);
+      });
+      return `<div class="nwr${i === this._wkDay ? " sel" : ""}${i === today ? " td" : ""}" data-k="nw-${i}"><button data-nwd="${i}" aria-pressed="${i === this._wkDay}">${names[i]}</button><div class="nwb" data-nwd="${i}">${b}${hs}</div></div>`;
+    }).join("") + `</div>${axis}`;
+    const list = wk[WEEKDAYS[this._wkDay]], tf = (j, k, m) => `<input class="tm" type="time" step="900" data-wt="${j}:${k}" value="${this._clock(m % 1440)}" aria-label="${this._st(k ? "to" : "from")}">`;
+    h += `<div class="ncard" data-k="nwe"><b class="nwd">${names[this._wkDay]}</b>` + (list.map((p, j) => `<div class="wper" data-k="wp-${this._wkDay}-${j}">${tf(j, 0, p[0])} \u2013 ${tf(j, 1, p[1])}` +
+      `<button class="mini del" data-wdel="${j}" aria-label="${this._t("w_del")}">\u00d7</button></div>`).join("") || `<p class="nleg">${this._t("w_empty")}</p>`) +
+      `<div class="nch sm"><button data-wadd="1">${this._t("w_add")}</button><button data-wcopy="wd">${this._t("w_copy_wd")}</button><button data-wcopy="we">${this._t("w_copy_we")}</button><button data-wcopy="all">${this._t("w_copy_all")}</button></div></div>`;
+    if (dirty) h += `<div class="nsave" data-k="nsave"><span>${this._nt("c_unsaved")}</span><button data-nundo="1">${this._nt("c_undo")}</button><button class="go" data-wsave="1">${this._t("w_save")}</button></div>`;
+    if (this._wkMsg) h += `<div class="wmsg ${this._wkMsg.ok ? "ok" : "err"}" data-k="wmsg">${this._esc(this._wkMsg.text)}</div>`;
+    return h + `</div>`;
+  },
+
+  // ---------------------------------------------------------------- the whole card
+  _nBody(st, a) {
+    const tab = this._nTabNow(), ready = this._sib("ready"), mode = a.mode || "shadow", after = (iso) => iso && new Date(iso) > new Date();
+    const m = after(a.paused_until) ? "paused" : (after(a.away_until) ? "away" : mode), can = !!this._siblings().mode, c = this._ctrlState(a);
+    let h = `<div class="ntop" data-k="ntop"><button class="nlogo" data-nhome="1" aria-label="${this._t("go_integration")}" title="${this._t("go_integration")}">${ROOST_ICON}</button><b>${this._esc(this._config.title || this._t("title"))}</b>`;
+    if (this._show("status")) h += can ? `<button class="npill ${m}" data-open="mode" aria-expanded="${this._open === "mode"}"><i></i>${this._nt("m_" + m)}<ha-icon icon="mdi:chevron-down"></ha-icon></button>` : `<span class="npill ${m}"><i></i>${this._nt("m_" + m)}</span>`;
+    if (!this._histOn()) h += `<button class="ngear${tab === "comfort" ? " on" : ""}" data-nt="${tab === "comfort" ? "now" : "comfort"}" aria-label="${this._t("n_settings")}"><ha-icon icon="mdi:tune-variant"></ha-icon></button>`;
+    h += `</div>`;
+    if (this._open === "mode" && can) h += this._nMode(a, ready);
+    h += this._alerts(a);
+    const warn = (key, text) => `<div class="alert" role="status" data-k="${key}"><ha-icon icon="mdi:alert-outline"></ha-icon><span>${text}</span></div>`;
+    if (this._err) h += `<div class="alert red" role="alert" data-k="err"><ha-icon icon="mdi:alert-outline"></ha-icon><span><b>${this._st("failed")}</b> ${this._esc(this._err.text)}</span></div>`;
+    if (mode === "active" && ready && ready.state === "off") h += warn("notready", this._t("warn_notready"));
+    if (c.mis) h += warn("mis", `<b>${this._fill("c_mis_head", { s: this._t("c_" + c.set) || c.set, d: String(this._t("c_" + c.det) || c.det).toLowerCase() })}</b> ${this._t("c_app")}`);
+    if (a.heater && a.heater.on) h += warn("element", `<b>${this._et("el")}</b> ${this._et("el_on")}`);
+    if (mode === "shadow" && can && ready && ready.state === "on" && tab === "now") h += `<div class="readyb" data-k="readyb"><span><b>${this._t("n_ready_t")}</b> ${this._t("n_ready_x")}</span><button class="steer">${this._t(this._armed === "steer" ? "sure" : "steer")}</button></div>`;
+    const body = tab === "back" ? this._nBack() : (tab === "energy" ? this._nEnergy(a) : (tab === "comfort" ? this._nComfort(a) : this._nNow(a)));
+    h += `<div class="nbody" data-k="b-${tab}">${body}</div>`;
+    if (this._histOn()) h += `<nav class="nnav" data-k="nnav">${[["now", "mdi:home-thermometer-outline"], ["back", "mdi:history"], ["energy", "mdi:chart-bar"], ["comfort", "mdi:sofa-outline"]]
+      .map((x) => `<button data-nt="${x[0]}" class="${tab === x[0] ? "on" : ""}" aria-current="${tab === x[0] ? "page" : "false"}"><ha-icon icon="${x[1]}"></ha-icon>${this._nt(x[0])}</button>`).join("")}</nav>`;
+    const dark = this._hass.themes && this._hass.themes.darkMode !== undefined ? this._hass.themes.darkMode : true;
+    return `<div class="nw ${dark ? "dk" : "lt"}${this._nWide() ? " wide" : ""}${this._config.compact ? " compact" : ""}" data-k="nw">${h}</div>`;
+  },
+
+  // ---------------------------------------------------------------- taps, drags and keys of the new design
+  _nTaps(at) {
+    const draw = () => this._render(), shut = () => { this._open = null; this._armed = null; draw(); };
+    return [
+      ["[data-nt]", (el) => { this._tab = el.dataset.nt; this._at = 0; this._open = null; this._armed = null; draw(); }],
+      ["[data-nclose]", shut],
+      ["[data-nnow]", () => { this._at = 0; draw(); }],
+      ["[data-nat]", (el) => { const i = parseInt(el.dataset.nat, 10); this._nGo(this._at === i ? 0 : i); }],
+      ["[data-ncall]", (el) => { this._call("roost", el.dataset.ncall, {}); shut(); }],
+      ["[data-nwh]", (el) => { this._warmH = parseInt(el.dataset.nwh, 10); draw(); }],
+      ["[data-nwarm]", (el) => { this._call("roost", "warm_up", { temperature: parseFloat(el.dataset.nwarm), hours: this._warmH || 2 }); shut(); }],
+      ["[data-npause]", (el) => { this._call("roost", "pause", { hours: parseInt(el.dataset.npause, 10) }); shut(); }],
+      ["[data-naway]", (el) => { this._call("roost", "away", { days: parseFloat(el.dataset.naway) }); shut(); }],
+      ["[data-ngo]", () => {
+        const d = this._until ? new Date(this._until) : null;       // the phone's own time, sent with its zone
+        if (!d || isNaN(d) || d <= new Date()) return;
+        this._call("roost", "away", { until: d.toISOString() }); this._until = null; shut();
+      }],
+      ["[data-nr]", (el) => { this._range = parseInt(el.dataset.nr, 10); this._hAt = null; draw(); }],
+      ["[data-nep]", (el) => { this._ePer = el.dataset.nep; this._eSel = null; this._eOpen = null; this._eErrAt = 0; draw(); }],
+      ["[data-nbar]", (el) => { this._eSel = el.dataset.nbar; draw(); }],
+      ["[data-nweekly]", (el) => {
+        const on = el.dataset.nweekly === "1";
+        if (on && !at().weekly_comfort) { this._wkOpen = true; this._wkMsg = null; draw(); return; }      // first the days, then Save
+        this._wkOpen = false; this._wkMsg = null;
+        if (!on && at().weekly_comfort) this._saveWeek({ weekly_comfort: false });
+        draw();
+      }],
+      ["[data-nwh1]", () => {}],                // the end of a bar: only dragged
+      ["[data-nth]", () => {}],
+      ["[data-nwd]", (el) => { this._wkDay = parseInt(el.dataset.nwd, 10); draw(); }],
+      ["[data-nundo]", () => { this._wk = null; this._wkEdit = false; this._wkOpen = false; this._wkMsg = null; draw(); }],
+      ["[data-nhome]", () => this._goIntegration()]
+    ];
+  },
+  // Another hour in the picture; back to now by itself after a minute without a touch
+  _nGo(i) {
+    clearTimeout(this._atTimer);
+    if (i) this._atTimer = setTimeout(() => { this._at = 0; this._render(); }, 60000);
+    if ((this._at || 0) === i) return;
+    const head = !this._at && this.shadowRoot && this.shadowRoot.querySelector(".nhead");
+    if (head) this._headH = Math.max(76, head.offsetHeight);
+    this._at = i; this._render();
+  },
+  _nHit(ev, hit) {
+    const r = hit.getBoundingClientRect(), n = parseInt(hit.dataset.n, 10), i = clamp(Math.floor((ev.clientX - r.left) / Math.max(1, r.width) * n), 0, n - 1);
+    if (hit.dataset.g === "plan") { this._nGo(i); return; }
+    const ts = this._histSlice().t0 + i * 3600;
+    if (ts !== this._hAt) { this._hAt = ts; this._render(); }
+  },
+  _nPointer(ev) {
+    const t = ev.target;
+    if (ev.type === "pointerdown") {
+      const el = t && t.closest && t.closest("[data-nth], [data-nwh1]");
+      if (el && !(ev.button > 0)) { this._nGrab(el, ev); return; }
+    }
+    if (this._drag) {
+      if (ev.type !== "pointermove" || ev.pointerId !== this._drag.id) return;
+      if (ev.buttons === 0) { this._drag = null; this._render(); return; }      // let go outside the card: not a drag any more
+      this._nDrag(ev);
+      return;
+    }
+    const hit = t && t.closest && t.closest(".nhit");
+    if (hit && ev.type !== "touchmove") this._nHit(ev, hit);
+  },
+  _nAttr() { const st = this._hass.states[this._config.entity]; return st ? st.attributes : {}; },
+  _nGrab(el, ev) {
+    const a = this._nAttr(), box = el.parentNode.getBoundingClientRect(), d = { id: ev.pointerId, left: box.left, width: Math.max(1, box.width), x: ev.clientX };
+    if (el.dataset.nth) { d.key = el.dataset.nth; d.scale = this._nScale(a); }
+    else if (el.dataset.nwh1 === "from" || el.dataset.nwh1 === "to") d.key = el.dataset.nwh1 === "from" ? "day_from" : "day_to";
+    else d.wk = el.dataset.nwh1.split(":").map(Number);
+    if (d.key) d.v = Number(this._val(d.key, a));
+    this._drag = d;
+    try { el.setPointerCapture(ev.pointerId); } catch (e) { /* the pointer is gone already */ }
+    ev.preventDefault();
+  },
+  _nDrag(ev) {
+    const d = this._drag, a = this._nAttr();
+    if (!d.moved && Math.abs(ev.clientX - d.x) < 4) return;        // a tap is not a drag
+    d.moved = true;
+    const r = clamp((ev.clientX - d.left) / d.width, 0, 1);
+    if (d.wk) { this._nWeekMove(a, d.wk, Math.round(r * 96) * 15); }
+    else d.v = this._nLimit(a, d.key, d.scale ? Math.round((d.scale[0] + r * (d.scale[1] - d.scale[0])) * 2) / 2 : Math.round(r * 24));
+    this._render();
+  },
+  // The three temperatures keep their order, and so do the hours
+  _nLimit(a, key, v) {
+    const sp = this._spec(key, a) || { lo: v, hi: v }, o = (k) => Number(this._val(k, a));
+    const lim = { night_min: [sp.lo, o("comfort")], comfort: [o("night_min"), o("store_max")], store_max: [o("comfort"), sp.hi], day_from: [0, o("day_to") - 1], day_to: [o("day_from") + 1, 24] }[key];
+    return clamp(clamp(v, lim[0], lim[1]), sp.lo, sp.hi);
+  },
+  _nWeekMove(a, w, m) {
+    const list = this._weekDraft(a)[WEEKDAYS[w[0]]], p = list && list[w[1]];
+    if (!p) return;
+    let lo = 0, hi = 1440;
+    list.forEach((q, j) => { if (j === w[1]) return; if (q[0] >= p[1]) hi = Math.min(hi, q[0]); else if (q[1] <= p[0] && q[1] > q[0]) lo = Math.max(lo, q[1]); });
+    const v = w[2] === 0 ? clamp(m, lo, p[1] - 30) : clamp(m, p[0] + 30, hi);
+    if (p[w[2]] !== v) { p[w[2]] = v; this._wkEdit = true; this._wkMsg = null; }
+    this._wkDay = w[0];
+  },
+  // The card leaves the page: nothing half-done stays behind
+  _nGone() { clearTimeout(this._atTimer); this._at = 0; this._drag = null; },
+  _nDrop(ev) {
+    const d = this._drag;
+    if (!d || ev.pointerId !== d.id) return;
+    this._drag = null;
+    const cur = d.key ? Number(this._val(d.key, this._nAttr())) : null;
+    if (d.key && d.moved && ev.type === "pointerup" && d.v !== cur) this._setTo(d.key, d.v, true);
+    this._render();
+  },
+  // A mouse that leaves the graph: back to now (a finger leaves it where it was)
+  _nOut(ev) {
+    if (!this._isNew() || ev.pointerType !== "mouse" || !ev.target.closest || !ev.target.closest(".nhit")) return;
+    if (this._at) this._nGo(0);
+  },
+  _nKey(ev) {
+    const el = ev.target && ev.target.closest && ev.target.closest("[data-nth], [data-nwh1]");
+    const dir = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[ev.key];
+    if (!el || !dir) return false;
+    ev.preventDefault();
+    const a = this._nAttr(), id = el.dataset.nwh1;
+    if (id && id.indexOf(":") > 0) {
+      const w = id.split(":").map(Number); this._nWeekMove(a, w, this._weekDraft(a)[WEEKDAYS[w[0]]][w[1]][w[2]] + dir * 15); this._render(); return true;
+    }
+    const key = el.dataset.nth || (id === "from" ? "day_from" : "day_to"), cur = Number(this._val(key, a)), v = this._nLimit(a, key, cur + dir * (el.dataset.nth ? 0.5 : 1));
+    if (v !== cur) this._setTo(key, v, false);
+    return true;
+  },
+  _nStyle() {
+    return `<style>
+      ha-card.new { padding: 0; cursor: default; overflow: hidden; }
+      .nw { --c: var(--ha-card-background, var(--card-background-color, #1b2130)); --ink: var(--primary-text-color); --mut: var(--secondary-text-color);
+            --warm: #f5924a; --warm2: #ffc48a; --wt: #f7a566; --lo: #4fbf93; --hi: #ef6f61; --cool: #6f9fe0; --in: color-mix(in srgb, var(--ink) 7%, transparent); --line: color-mix(in srgb, var(--ink) 11%, transparent);
+            padding: 18px 18px 0; font-size: 15px; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--ink); }
+      .nw.lt { --warm: #ea7a2a; --warm2: #f7b27c; --wt: #b4500d; --lo: #2b9a70; --hi: #d4513f; --cool: #3f74c0; --in: color-mix(in srgb, var(--ink) 5%, transparent); }
+      .nw button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      .nw button:focus-visible, .nw summary:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+      .nw h2, .nw h3, .nw p, .nw ol { margin: 0; padding: 0; }
+      .nw svg { touch-action: pan-y; }
+      .ntop { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 10px; } .ntop > b { font-size: 16px; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .nlogo { width: 40px; height: 40px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--warm) 20%, transparent); display: grid; place-items: center; flex: none; padding: 0; } .nw .nlogo { color: var(--wt); } .nlogo ha-icon { --mdc-icon-size: 21px; }
+      .npill { border: 0; background: var(--in); border-radius: 13px; min-height: 40px; padding: 0 12px; display: inline-flex; gap: 7px; align-items: center; font-size: 13.5px !important; font-weight: 500 !important; white-space: nowrap; }
+      .npill i { width: 8px; height: 8px; border-radius: 50%; background: var(--lo); } .npill.shadow i { background: var(--cool); } .npill.off i { background: var(--mut); } .npill.paused i, .npill.away i { background: var(--warm); } .npill ha-icon { --mdc-icon-size: 18px; margin-right: -4px; color: var(--mut); }
+      .ngear { width: 44px; height: 44px; border: 0; background: var(--in); border-radius: 13px; display: grid; place-items: center; padding: 0; } .nw .ngear.on { color: var(--wt); } .ngear ha-icon { --mdc-icon-size: 20px; }
+      .nhead { position: relative; } .nh1 { font-size: 25px; line-height: 1.2; font-weight: 600; letter-spacing: -.015em; text-wrap: balance; } .nh1 small { display: block; font-size: 14px; letter-spacing: 0; font-weight: 500; color: var(--wt); margin-bottom: 2px; }
+      .nwhy { color: var(--mut); font-size: 14.5px; margin-top: 6px !important; text-wrap: pretty; }
+      .nback { position: absolute; right: 0; top: -6px; border: 0; background: var(--in); border-radius: 11px; min-height: 32px; padding: 0 10px 0 7px; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px !important; } .nback ha-icon { --mdc-icon-size: 16px; }
+      .nhead.ahead { overflow: visible; } .nhead.ahead .nh1 { font-size: 20px; } .nhead.ahead .nh1 small { line-height: 26px; margin: 0; }
+      .compact .nh1 { font-size: 21px; }
+
+      .nscene { position: relative; margin: 12px -18px 0; aspect-ratio: 390 / 206; max-height: 330px; margin-bottom: 42px; }
+      .wide .nscene { margin-left: 0; margin-right: 0; }
+      .nscene > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .nscene .sky { fill: color-mix(in srgb, var(--ink) 4%, transparent); } .nscene .wall { fill: none; stroke: color-mix(in srgb, var(--ink) 24%, var(--c)); stroke-linecap: round; stroke-linejoin: round; } .w6 { stroke-width: 6; } .w8 { stroke-width: 8; }
+      .nscene .slab { fill: color-mix(in srgb, var(--ink) 15%, var(--c)); } .nscene .fill { fill: url(#rn-g); opacity: .78; } .nscene.heat .fill { opacity: 1; } .g0 { stop-color: var(--warm); } .g1 { stop-color: var(--warm2); }
+      .nscene .pipe { fill: none; stroke: color-mix(in srgb, var(--ink) 30%, var(--c)); stroke-width: 6; } .nscene.heat .pipe { stroke: var(--warm); }
+      .nscene .unit { fill: color-mix(in srgb, #6d7c9a 80%, var(--c)); } .nscene .hole { fill: #161c29; stroke: #8a96b0; } .nscene .vent { stroke: #161c29; stroke-width: 2; }
+      .nscene .rad { fill: color-mix(in srgb, var(--ink) 22%, var(--c)); } .nscene.heat .rad { fill: var(--warm); }
+      .fan { position: absolute; left: 6.2%; top: 73%; width: 8.2% !important; aspect-ratio: 1; will-change: transform; } .fan path { fill: #c6cfdf; }
+      .nscene.heat .fan, .nscene.water .fan { animation: rn-spin 2.4s linear infinite; } @keyframes rn-spin { to { transform: rotate(360deg); } }
+      .rise { position: absolute; left: 32%; width: 57%; top: 58%; height: 18.5%; overflow: hidden; opacity: 0; -webkit-mask: linear-gradient(transparent, #000); mask: linear-gradient(transparent, #000); } .rise.low { top: 45%; height: 13%; }
+      .rise s { position: absolute; left: 0; right: 0; top: 0; height: 160%; -webkit-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 20px); mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 20px);
+        background: repeating-linear-gradient(transparent 0, var(--warm) 14px, var(--warm) 16px, transparent 17px, transparent 24px); will-change: transform; }
+      .nscene.heat .rise { opacity: 1; } .nscene.heat .rise s { animation: rn-up 3s linear infinite; } @keyframes rn-up { to { transform: translateY(-24px); } }
+      .nt { position: absolute; transform: translate(-50%, -50%); text-align: center; line-height: 1.12; white-space: nowrap; } .nt b { display: block; font-size: 16px; font-weight: 600; } .nt small { font-size: 12.5px; color: var(--mut); }
+      .nt.big { left: 60.5%; top: 42%; pointer-events: none; } .nt.big b { font-size: 44px; letter-spacing: -.03em; } .nt.big small { font-size: 13.5px; }
+      .nt.punit { left: 11.5%; top: 52%; border: 0; background: none; padding: 8px 4px; border-radius: 12px; width: 82px; min-height: 44px; white-space: normal; } .nt.punit.sm b { font-size: 13px; } .nt.punit.on { background: var(--in); } .nt.punit small { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+      .nt.tin, .nt.tout { font-size: 11.5px; font-weight: 500; left: 23.8%; } .nt.tin { top: 74.5%; color: var(--wt); } .nt.tout { top: 94%; color: var(--cool); }
+      .nstore { position: absolute; left: 28.5%; right: 4%; top: 94.5%; text-align: center; font-size: 13.5px; line-height: 1.3; } .nstore b { font-weight: 600; } .nstore span { color: var(--mut); display: inline-block; }
+
+      .nacts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; } .nact { border: 0; background: var(--in); border-radius: 16px; min-height: 64px; font-size: 13.5px !important; font-weight: 500 !important; display: grid; place-content: center; justify-items: center; gap: 4px; padding: 4px; }
+      .nact ha-icon { color: var(--wt); --mdc-icon-size: 22px; } .nact.open { box-shadow: inset 0 0 0 1.5px var(--warm); } .nact.on { background: color-mix(in srgb, var(--warm) 24%, transparent); }
+      .nsheet { position: relative; background: var(--in); border-radius: 18px; padding: 14px; margin-top: 10px; } .ntop + .nsheet { margin: 0 0 14px; } .nsheet .panel { border: 0; background: none; padding: 0; margin: 0; } .nq { font-weight: 600; padding-right: 40px !important; margin-bottom: 10px !important; }
+      .nx { position: absolute; right: 4px; top: 4px; width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; padding: 0; z-index: 1; } .nw .nx { color: var(--mut); } .nx ha-icon { --mdc-icon-size: 20px; }
+      .nsheet > .panel > .bx4 { padding-right: 34px; }
+      .nch { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; } .nch button, .nuntil button, .nbtn { border: 0; background: color-mix(in srgb, var(--warm) 20%, transparent); border-radius: 13px; min-height: 46px; font-weight: 600 !important; padding: 4px 10px; }
+      .nch.sm button { font-size: 13px !important; font-weight: 500 !important; min-height: 40px; background: var(--in); } .nch.sm { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin-top: 8px; }
+      .nuntil { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; } .nuntil label { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; } .nuntil input { flex: 1; min-width: 0; } .nw button[disabled] { opacity: .4; cursor: default; }
+      .nseg { display: flex; background: var(--in); border-radius: 14px; padding: 3px; gap: 3px; margin-bottom: 14px; } .nseg button { flex: 1; border: 0; background: none; border-radius: 11px; min-height: 40px; font-size: 13.5px !important; padding: 2px 4px; line-height: 1.15; } .nw .nseg button { color: var(--mut); } .nw .nseg button.on { background: color-mix(in srgb, var(--ink) 13%, var(--c)); color: var(--ink); font-weight: 600; } .nsheet .nseg { margin-bottom: 10px; }
+      .nw .mopt.nm1 { display: flex; gap: 12px; align-items: center; width: 100%; border: 0; background: none; border-radius: 13px; padding: 9px 10px; min-height: 54px; } .nm1 ha-icon { --mdc-icon-size: 22px; color: var(--mut); flex: none; } .nw .nm1.on { background: color-mix(in srgb, var(--warm) 18%, transparent); } .nm1.on ha-icon { color: var(--wt); } .nw .nm1 b { font-size: 15px; font-weight: 600; } .nw .nm1 small { font-size: 13px; color: var(--mut); }
+
+      .nsec { margin-top: 20px; } .nseg + .nhead + .nsec { margin-top: 14px; } .nsec h3 { font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; } .nsec h3 small { text-align: right; white-space: nowrap; font-size: 13px; font-weight: 400; color: var(--mut); }
+      .ncols > .ncol:first-child + .ncol > .nsec:first-child { margin-top: 20px; } .wide .ncols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; } .wide .ncols > .ncol:first-child + .ncol > .nsec:first-child { margin-top: 0; }
+      .ninfo { font-size: 13.5px; color: var(--mut); min-height: 20px; margin-bottom: 6px; } .ninfo b { color: var(--ink); font-weight: 600; } .ninfo.two { min-height: 58px; }
+      .ngr { width: 100%; display: block; } .ngr .na1 { fill: var(--mut); font-size: 11.5px; } .ngr .na1.sel { fill: var(--ink); font-weight: 600; } .ng { stroke: var(--line); fill: none; } .hb { fill: var(--warm); opacity: .15; } .hq { fill: var(--warm); opacity: .4; } .hw { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
+      .nm { fill: none; stroke: var(--lo); stroke-width: 1.6; stroke-dasharray: 2 4; } .nar { fill: var(--ink); opacity: .05; } .nr { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; } .ne { fill: none; stroke: var(--cool); stroke-width: 1.4; }
+      .npl { fill: var(--lo); } .npm { fill: color-mix(in srgb, var(--ink) 34%, transparent); } .nph { fill: var(--hi); } .np.guess { opacity: .4; } .nsun { fill: #f5c542; } .nfr { fill: var(--cool); font-size: 11px; } .nmk { fill: var(--cool); }
+      .nc { stroke: var(--ink); stroke-width: 1.5; stroke-opacity: .5; fill: none; } .ndot { fill: var(--warm); stroke: var(--c); stroke-width: 3; } .nhit, .nbh { fill: transparent; cursor: pointer; }
+      .nleg { font-size: 12.5px; color: var(--mut); margin-top: 6px !important; } .nleg.good { color: var(--lo); } .nkeys { display: flex; flex-wrap: wrap; gap: 4px 14px; } .nkeys i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; } .b0 { fill: var(--warm); background: var(--warm); } .b1 { fill: var(--cool); background: var(--cool); } .b2 { fill: color-mix(in srgb, var(--ink) 34%, var(--c)); background: color-mix(in srgb, var(--ink) 34%, var(--c)); }
+      .nb { opacity: .55; } .nb.on { opacity: 1; }
+
+      .nsteps { list-style: none; margin-top: 12px !important; } .nsteps li { position: relative; } .nsteps li:not(:last-child)::after { content: ""; position: absolute; left: 21px; top: 38px; bottom: -8px; width: 2px; background: var(--line); }
+      .nsteps button { width: 100%; border: 0; background: none; text-align: left; display: grid; grid-template-columns: 28px minmax(98px, auto) 1fr; gap: 10px; padding: 8px; border-radius: 14px; align-items: start; } .nsteps li.on button { background: var(--in); }
+      .nsteps i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 9%, var(--c)); color: var(--mut); z-index: 1; } .nsteps i ha-icon { --mdc-icon-size: 16px; } .k-store i, .k-heat i { background: color-mix(in srgb, var(--warm) 26%, var(--c)); color: var(--wt); }
+      .nst { color: var(--mut); font-size: 14px; padding-top: 4px; white-space: nowrap; } .nsn { padding-top: 3px; min-width: 0; } .nsn b { display: block; font-size: 14.5px; font-weight: 500; } .nsn small { color: var(--mut); font-size: 13px; }
+      .nrow { width: 100%; border: 0; background: var(--in); border-radius: 16px; padding: 11px 14px; display: flex; align-items: center; gap: 10px; margin-top: 12px; text-align: left; } .nrow > span { flex: 1; display: grid; gap: 5px; font-size: 14px !important; } .nrl { display: flex; justify-content: space-between; gap: 10px; } .nrl > span { color: var(--mut); } .nrl b { font-weight: 600; white-space: nowrap; } .nw b.good { color: var(--lo); } .nw b.bad { color: var(--hi); } .nrow ha-icon { color: var(--mut); --mdc-icon-size: 20px; }
+      .nd { border-top: 1px solid var(--line); margin-top: 0; } .nd:first-of-type { margin-top: 16px; } .nd > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 50px; font-size: 14.5px; font-weight: 500; } .nd > summary::-webkit-details-marker { display: none; } .nd > summary > span { flex: 1; } .nd > summary small { color: var(--mut); } .nd > summary > ha-icon { color: var(--mut); --mdc-icon-size: 20px; transition: transform .2s; } .nd[open] > summary > ha-icon { transform: rotate(180deg); }
+      .ndb { padding-bottom: 14px; } .ndb .panel { border: 0; padding: 0; background: none; } .ndb .spanel { border: 0; padding: 0; } .ndb .tsec:first-child { margin-top: 0; } .ndb .lhead { display: none; } .ndb .chart { margin-top: 0; } 
+      .nbtn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 0 16px; background: var(--in); } .nw .nbtn { color: var(--ink); font-size: 14px; border-radius: 14px; border: 0; } .nbtn ha-icon { --mdc-icon-size: 18px; }
+      .ntiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 16px 0; } .ntile { background: var(--in); border-radius: 16px; padding: 11px 13px; } .ntile small { display: block; font-size: 12.5px; color: var(--mut); } .ntile b { display: block; font-size: 20px; font-weight: 600; margin: 1px 0; }
+      .ncard { background: var(--in); border-radius: 16px; padding: 12px 14px; margin-top: 12px; } .ncard .edet { border: 0; padding: 0; gap: 6px; font-size: 13px; }
+      .nw .shsum { background: var(--in); border-radius: 12px; font-size: 13px; padding: 9px 12px; } .nw .srcl { font-size: 13px; margin-top: 10px; }
+
+      .nrange { position: relative; height: 92px; margin: 20px 14px 6px; } .nrange u { position: absolute; left: -14px; right: -14px; top: 39px; height: 14px; border-radius: 8px; background: var(--in); } .nrange u.in { background: linear-gradient(90deg, var(--cool), var(--lo) 35%, var(--warm2) 72%, var(--warm)); border-radius: 0; }
+      .nth { position: absolute; top: 22px; width: 48px; height: 48px; margin-left: -24px; border: 0; background: none; padding: 0; display: grid; place-items: center; touch-action: none; z-index: 1; } .nth i { width: 28px; height: 28px; border-radius: 50%; background: var(--c); border: 4px solid var(--ink); box-sizing: border-box; transition: transform .15s; } .nth.th1 { z-index: 2; } .nth.th1 i { border-color: var(--warm); } .nth:active i { transform: scale(1.2); } .nth.pend i { opacity: .6; }
+      .ntl { position: absolute; transform: translateX(-50%); font-size: 13px; color: var(--mut); white-space: nowrap; top: 72px; } .ntl b { color: var(--ink); font-size: 15.5px; font-weight: 600; } .ntl.tl1 { top: 0; } .ntl.tl0.near { transform: translateX(-78%); } .ntl.tl2.near { transform: translateX(-22%); } .ntl.tl0.close { transform: translateX(-94%); } .ntl.tl2.close { transform: translateX(-6%); }
+      .nw .ots { font-size: 13px; }
+      .nwk { display: grid; gap: 6px; margin-top: 10px; } .nwr { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px; } .nwk.one .nwr { grid-template-columns: 1fr; gap: 4px; } .nwk.one .nwr > span { font-size: 13.5px; color: var(--mut); }
+      .nwr > button { border: 0; background: none; min-height: 40px; padding: 0; text-align: left; font-size: 14px !important; } .nw .nwr > button { color: var(--mut); } .nw .nwr.td > button { color: var(--ink); font-weight: 600; } .nw .nwr.sel > button { color: var(--wt); font-weight: 600; }
+      .nwb { position: relative; height: 34px; border-radius: 10px; background: var(--in); cursor: pointer; } .nwr.sel .nwb { box-shadow: 0 0 0 1.5px var(--warm); } .nwb .blk { position: absolute; top: 0; bottom: 0; border-radius: 10px; background: linear-gradient(90deg, var(--warm), var(--warm2)); display: flex; align-items: center; justify-content: space-between; padding: 0 13px; box-sizing: border-box; font-style: normal; color: #2b1606; font-size: 12.5px; overflow: hidden; pointer-events: none; } .nwb .blk b { font-weight: 600; } .nwb .blk.over { opacity: .5; }
+      .nwh { position: absolute; top: -3px; bottom: -3px; width: 34px; margin-left: -17px; border: 0; background: none; padding: 0; touch-action: none; cursor: ew-resize !important; } .nwh::after { content: ""; position: absolute; left: 15px; top: 11px; bottom: 11px; width: 4px; border-radius: 2px; background: #2b1606; opacity: .45; }
+      .nwh[data-nwh1$=":0"]::after, .nwh[data-nwh1="from"]::after { left: 21px; } .nwh[data-nwh1$=":1"]::after, .nwh[data-nwh1="to"]::after { left: 9px; }
+      .nax { display: flex; justify-content: space-between; font-size: 12px; color: var(--mut); padding-left: 42px; margin-top: 4px; } .nwk.one + .nax { padding-left: 0; } .nwd { display: block; margin-bottom: 4px; text-transform: capitalize; }
+      .nsave { display: flex; align-items: center; gap: 8px; margin-top: 10px; background: color-mix(in srgb, var(--warm) 18%, transparent); border-radius: 16px; padding: 8px 8px 8px 14px; font-size: 14px; } .nsave span { flex: 1; } .nsave button { border: 0; background: none; min-height: 42px; padding: 0 12px; border-radius: 12px; } .nw .nsave .go { background: var(--warm); color: #2b1606; font-weight: 600; }
+      .ndes { border: 0 !important; border-top: 1px solid var(--line) !important; border-radius: 0 !important; padding: 10px 0 !important; } .dhint { display: block; font-size: 12px; color: var(--mut); }
+      .nw .srow { font-size: 14px; padding: 6px 0; } .nw .stp .mini { min-width: 42px; min-height: 42px; border-radius: 12px; border-color: transparent; background: var(--in); } .nw .nf { min-height: 42px; border-radius: 12px; } .nw .mini.on, .nw .stp .mini.on { background: var(--warm); color: #2b1606; border-color: transparent; font-weight: 600; } .nw .wper .del { min-width: 42px; min-height: 42px; font-size: 18px; border-color: transparent; }
+      .nw input.tm { min-height: 42px; border-radius: 12px; padding: 4px 10px; } .nw .alert { border-radius: 14px; font-size: 13.5px; margin: 0 0 12px; } .nw .readyb { border-radius: 16px; margin-bottom: 14px; font-size: 14px; } .nw .rooms { margin-top: 12px; } .nw .room { font-size: 13px; padding: 5px 11px; }
+      .nw .na { padding: 26px 0; text-align: center; font-size: 14.5px; } .nw .pline { font-size: 13px; } .nw .bx { background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 12px; } .nw .bl { font-size: 12px; } .nw .bs { font-size: 12px; white-space: normal; } .nw .bx3 { border-color: var(--line); } .nw .sec { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
+      .nnav { display: flex; margin: 18px -18px 0; border-top: 1px solid var(--line); } .nnav button { flex: 1; border: 0; background: none; font-size: 12.5px !important; font-weight: 500 !important; min-height: 60px; display: grid; place-content: center; justify-items: center; gap: 2px; padding: 0; } .nw .nnav button { color: var(--mut); } .nw .nnav .on { color: var(--ink); box-shadow: inset 0 3px 0 var(--warm); } .nnav ha-icon { --mdc-icon-size: 21px; } .nnav .on ha-icon { color: var(--wt); }
+      .nw.compact { padding-bottom: 18px; }
+      @media (prefers-reduced-motion: reduce) { .nscene .fan, .nscene .rise s { animation: none !important; } .nw * { transition: none !important; } }
+    </style>`;
+  }
+};
+Object.assign(RoostCard.prototype, NewDesign);
+
+// ==== new design: end ====
+
 class RoostCardEditor extends HTMLElement {
   setConfig(config) { this._config = config; this._render(); }
   set hass(hass) { this._hass = hass; this._render(); }
@@ -2696,28 +3598,30 @@ class RoostCardEditor extends HTMLElement {
     if (!v.time_format || v.time_format === "auto") delete v.time_format;
     if (v.history !== false) delete v.history;
     if (!v.view || v.view === "plan") delete v.view;
+    if (v.design !== "classic") delete v.design;
     this._config = v;
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: v }, bubbles: true, composed: true }));
   }
 
   _render() {
     if (!this._hass || !this._config) return;
-    const t = T[lang2(this._hass)] || T.en;
+    const t = T[lang2(this._hass)] || T.en, nt = N_T[lang2(this._hass)] || N_T.en;
     if (!this._form) {
       this._form = document.createElement("ha-form");
-      this._form.computeLabel = (s) => t["e_" + s.name] || s.name;
+      this._form.computeLabel = (s) => (s.name === "design" ? nt.c_design : t["e_" + s.name] || s.name);
       this._form.addEventListener("value-changed", (ev) => this._changed(ev.detail.value));
       this.appendChild(this._form);
     }
     const data = Object.assign({}, this._config, { compact: !!this._config.compact,
       language: this._config.language || "auto", time_format: this._config.time_format || "auto",
-      history: this._config.history !== false, view: this._config.view || "plan" });
+      history: this._config.history !== false, view: this._config.view || "plan", design: this._config.design === "classic" ? "classic" : "new" });
     PARTS.forEach((p) => { data["show_" + p] = shows(this._config, p); });
     this._form.hass = this._hass;
     this._form.data = data;
     this._form.schema = [
       { name: "entity", required: true, selector: { entity: { filter: { integration: "roost", domain: "sensor" } } } },
       { name: "title", selector: { text: {} } },
+      { name: "design", selector: { select: { mode: "dropdown", options: DESIGNS.map((d) => ({ value: d, label: nt["d_" + d] })) } } },
       { name: "compact", selector: { boolean: {} } },
       { type: "grid", name: "", schema: [
         { name: "view", selector: { select: { mode: "dropdown", options: [

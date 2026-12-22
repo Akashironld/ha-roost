@@ -94,6 +94,44 @@ def test_a_limit_on_starts():
     assert n_cap <= max(2, n_free) and (n_free <= 2 or n_cap < n_free)
 
 
+def test_the_limit_on_starts_counts_the_starts_already_made():
+    """22-12-2026: started at 23:00, planned off 07:00-12:00 and a second start at 12:00, with a limit of one."""
+    s = replace(S, ot_start_kwh=0.0, ot_max_starts=1)
+    # running since 8 hours; the next hours are dear, then cheap: only looking ahead it stops and starts again
+    hs = hours(6, prices=[0.36] * 5 + [0.20] * 3 + [0.40] * 16)
+    ahead = [x.level for x in planner.plan_ot(HOUSE, PUMP, s, hs, 20.4, 4.0, 3.0).hours]
+    kept = [x.level for x in planner.plan_ot(HOUSE, PUMP, s, hs, 20.4, 4.0, 3.0, started=(8.0,)).hours]
+    assert planner.count_starts(ahead, 3.0) == 1 and planner.most_starts(ahead, 3.0, (8.0,)) == 2
+    assert planner.most_starts(kept, 3.0, (8.0,)) <= 1
+    # the limit does not go above comfort: a cold house starts
+    cold = planner.plan_ot(HOUSE, PUMP, s, hours(-5), 18.0, 0.0, 0.0, started=(2.0,))
+    assert any(x.level > 0 for x in cold.hours[:6])
+
+
+def test_a_full_limit_does_not_let_the_house_get_cold():
+    """The limit is reached and the hours are dear: Roost may wait below comfort, not below the minimum."""
+    s = replace(S, ot_max_starts=1)
+    for t_out, room in ((-5, 20.3), (2, 20.3), (6, 20.1)):
+        p = planner.plan_ot(HOUSE, PUMP, s, hours(t_out, prices=[0.45] * 24), room, 0.0, 0.0, started=(3.0,))
+        assert min(x.t_end for x in p.hours) >= S.night_min - 0.1, (t_out, min(x.t_end for x in p.hours))
+        assert min(x.t_end for x, h in zip(p.hours, hours(t_out)) if h.day) >= S.day_min - 0.5, t_out
+
+
+def test_most_starts_in_any_24_hours():
+    assert planner.most_starts([0, 3, 0, 3], 3.0) == 2
+    assert planner.most_starts([0, 0, 3], 3.0, (8.0,)) == 2
+    assert planner.most_starts([0] * 16 + [3], 3.0, (8.0,)) == 1          # exactly 24 hours later
+    assert planner.most_starts([3, 3], 0.0, (-0.2,)) == 2                 # one made ten minutes ago, within this hour
+    assert planner.most_starts([3, 3], 3.0, (8.0, 2.0)) == 0              # no start planned: nothing to limit
+
+
+def test_the_starts_of_the_last_24_hours():
+    meters = load("core.meters")
+    t = H0 + 1800
+    runs = ((H0 - 90000, H0 - 80000), (H0 - 7200, H0 - 3600), (H0 + 600, None))
+    assert meters.starts_ago(runs, t) == (2.0, -600 / 3600)
+
+
 def test_min_run_from_the_master():
     m = ot.OTMemory()
     cs = replace(CS, min_run_s=600)
@@ -499,6 +537,186 @@ def test_the_same_level_does_not_flip_the_flow_between_two_steps():
     assert flows == {d0.flow}, flows
     # a real change of the flow still goes through
     assert ot.decide(H0 + 900, 3.0, room + 2.0, 20.0, m, CS, True).flow > d0.flow
+
+
+# ---------------------------------------------------------------- the flow follows the return (ΔT limit)
+def test_dt_limit_keeps_a_big_level_near_the_floor():
+    # 18-12-2026 17:29: comfort up, the plan 6.6 kW, the flow went to the limit (40 °C) over a floor returning 23.5 °C
+    m = ot.OTMemory()
+    cs = replace(CS, max_flow=40.0)
+    free = ot.decide(H0, 6.6, 20.6, 19.0, ot.OTMemory(), replace(cs, max_dt=0.0), True, return_temp=23.5)
+    d = ot.decide(H0, 6.6, 20.6, 19.0, m, cs, True, return_temp=23.5)
+    floor = ot.flow_for(cs.q_min, 20.6, cs.k, cs.n) + 1.0
+    assert free.flow >= 36.0                 # without the limit (live, with its learned k: the limit, 40)
+    assert d.flow <= max(floor, 23.5 + cs.max_dt) + cs.step and d.flow < 32, d.flow
+    assert d.why.code == "ot_dt_limit" and d.level == 6.6
+
+
+def test_dt_limit_rises_with_the_return():
+    m = ot.OTMemory()
+    cs = replace(CS, max_flow=40.0)
+    flows = []
+    for i, ret in enumerate((24.0, 26.0, 28.0, 30.0)):
+        flows.append(ot.decide(H0 + 600 * i, 6.6, 20.6, 19.0, m, cs, True, running=True, measured_flow=ret + 4,
+                               measured_kw=6.0, return_temp=ret).flow)
+    assert flows == sorted(flows) and flows[-1] > flows[0], flows
+    # 6.6 kW over ~1.15 kW/K (no water flow measured yet) needs ~5.7 K: that, not 5 K, is the limit
+    assert all(f <= r + max(cs.max_dt, 6.6 / ot.MCP_DEFAULT) + cs.step / 2 for f, r in zip(flows[1:], (26.0, 28.0, 30.0))), flows
+
+
+def test_dt_limit_never_below_the_lowest_output():
+    # a cold return (just started, water standing still): never below what the lowest output adds to the return, or the
+    # unit stops; the steady-state floor of that output only as far as the ΔT limit (20-12-2026: 31 °C at a return of 20)
+    d = ot.decide(H0, 6.6, 20.6, 19.0, ot.OTMemory(), CS, True, return_temp=15.0)
+    assert d.flow >= min(ot.flow_for(CS.q_min, 20.6, CS.k, CS.n) + 1.0, 15.0 + CS.q_min / ot.MCP_DEFAULT + 1.0) - CS.step
+
+
+def test_dt_limit_off_and_without_a_return_as_before():
+    a = ot.decide(H0, 5.0, 20.6, 19.0, ot.OTMemory(), CS, True)
+    b = ot.decide(H0, 5.0, 20.6, 19.0, ot.OTMemory(), replace(CS, max_dt=0.0), True, return_temp=22.0)
+    c = ot.decide(H0, 5.0, 20.6, 19.0, ot.OTMemory(), CS, True, return_temp=None)
+    assert a.flow == b.flow == c.flow and a.why.code == "following"
+
+
+def test_dt_limit_holds_during_a_defrost():
+    # a defrost: the return drops for minutes; the flow asked is held, not lowered with it
+    cs = replace(CS, max_flow=40.0)
+    m = ot.OTMemory()
+    for i in range(30):
+        d = ot.decide(H0 + 120 * i, 6.6, 20.6, 19.0, m, cs, True, running=True, measured_flow=30.0, measured_kw=6.0,
+                      return_temp=26.0)
+    before = d.flow
+    d = ot.decide(H0 + 3700, 6.6, 20.6, 19.0, m, cs, True, running=True, measured_flow=24.0, measured_kw=0.1,
+                  return_temp=20.0)
+    assert d.flow >= before, (before, d.flow)
+
+
+def test_dt_limit_learns_the_heat_per_kelvin_of_the_water():
+    m = ot.OTMemory()
+    for i in range(40):
+        ot.decide(H0 + 120 * i, 3.4, 20.6, 19.0, m, CS, True, running=True, measured_flow=30.5, measured_kw=3.4,
+                  return_temp=28.5)
+    assert m.mcp is not None and abs(m.mcp - 1.7) < 0.05, m.mcp
+    # not learned from a reading in transit (flow and return within 1 K)
+    m2 = ot.OTMemory()
+    ot.decide(H0 + 1300, 3.4, 20.6, 19.0, m2, CS, True, running=True, measured_flow=29.0, measured_kw=3.4, return_temp=28.5)
+    assert m2.mcp is None
+
+
+def test_planner_levels_stay_within_the_dt_limit():
+    s = replace(S, ot_q_max=4.5)
+    p = planner.plan_ot(HOUSE, PUMP, s, hours(8), 19.6, 4.0, 0.0)
+    assert max(x.level for x in p.hours) <= 4.5, [x.level for x in p.hours]
+    # frost: never below what holds comfort (the limit gives way)
+    hs = hours(-8)
+    need = max(planner.hold_kw(HOUSE, h, S.comfort) for h in hs)
+    p = planner.plan_ot(HOUSE, PUMP, replace(S, ot_q_max=2.0), hs, 20.4, 4.0, 0.0)
+    assert min(x.t_end for x in p.hours) >= S.day_min - 0.3 and need > 2.5
+
+
+def test_dt_limit_gives_way_to_a_level_that_needs_more():
+    # frost: the plan's level needs a larger ΔT at the water's mass flow than max_dt: that ΔT is allowed
+    m = ot.OTMemory(mcp=1.0)
+    d = ot.decide(H0, 8.0, 20.0, 19.0, m, replace(CS, max_flow=45.0), True, return_temp=27.0)
+    assert d.flow > 27.0 + CS.max_dt + 1, d.flow
+    # a room below its hard minimum: no limit at all
+    d = ot.decide(H0, 5.0, 18.0, 19.0, ot.OTMemory(), replace(CS, max_flow=45.0), True, return_temp=20.0)
+    assert d.flow > 20.0 + CS.max_dt + 1, d.flow
+
+# ---------------------------------------------------------------- warm up for a while, by hand
+def _night(t_out, n=24, warm=None, k_warm=0):
+    hs = hours(t_out, start=23)[:n]
+    return [replace(h, day=False, warm=warm if i < k_warm else None) for i, h in enumerate(hs)]
+
+
+def test_warm_up_heats_to_the_temperature_asked_also_at_night():
+    plain = planner.plan_ot(HOUSE, PUMP, S, _night(5), 19.5, 4.0, 0.0)
+    warm = planner.plan_ot(HOUSE, PUMP, S, _night(5, warm=21.0, k_warm=3), 19.5, 4.0, 0.0)
+    assert warm.hours[0].level > plain.hours[0].level
+    # a floor warms slowly: the plan heats at full output for the hours asked (19.5 -> 20.0 in 3 h in this house)
+    assert warm.hours[2].t_end > plain.hours[2].t_end + 0.4 and all(x.level > 5 for x in warm.hours[:3]), warm.hours[2].t_end
+    assert planner.explain_ot(warm, _night(5, warm=21.0, k_warm=3), 19.5, S, HOUSE).code == "warm_up"
+
+
+def test_warm_up_on_a_thermostat_sets_up_to_it():
+    s = replace(S, store_max=max(S.store_max, 22.5))
+    hs = [replace(h, day=False, warm=22.5 if i < 3 else None) for i, h in enumerate(hours(5, start=23))]
+    p = planner.plan(HOUSE, PUMP, s, hs, t_now=19.5, e_now=2.0, sp_now=19.0)
+    plain = planner.plan(HOUSE, PUMP, s, [replace(h, warm=None) for h in hs], t_now=19.5, e_now=2.0, sp_now=19.0)
+    # never more than max_above_room above the room (a thermostat's own safety): up to it
+    assert p.hours[0].sp > plain.hours[0].sp and p.hours[0].sp >= 19.5 + s.max_above_room - 0.5, (p.hours[0].sp, plain.hours[0].sp)
+
+
+def test_dt_limit_in_frost_before_the_water_flow_is_known():
+    # review 18-12: a fresh install in frost (no kW/K measured yet) asks 9 kW: the flow may go as far above the
+    # return as that needs at the lowest water flow seen, not 5 K
+    d = ot.decide(H0, 9.0, 19.8, 19.0, ot.OTMemory(), replace(CS, max_flow=45.0), True, return_temp=28.0)
+    assert d.flow >= 28.0 + 9.0 / ot.MCP_DEFAULT - CS.step, d.flow
+
+
+def test_warm_up_hours_replay_as_warm_up():
+    # the hour log keeps "warm", so the day's saving replays a warm-up hour at its temperature, not at comfort
+    hs = _night(3)
+    e = [{"t_out": h.t_out, "p_grid": h.p_grid, "day": True, "warm": 21.5, "T": 19.5, "E": 2.0, "sp": 21.5, "hour": 23,
+          "ts": H0 + 3600 * i} for i, h in enumerate(hs)]
+    with_warm = planner.replay_day(HOUSE, PUMP, S, e)
+    without = planner.replay_day(HOUSE, PUMP, S, [{k: v for k, v in x.items() if k != "warm"} for x in e])
+    # the steady thermostat it is set beside holds 21.5 too (dearer), so the warm-up is not counted as a loss
+    assert with_warm is not None and without is not None and with_warm[1] > without[1], (with_warm[:2], without[:2])
+
+
+def test_warm_up_starts_at_once_not_at_the_turn_of_the_hour():
+    # 18-12: "warm up" pressed at 20:56, nothing until 21:00 (on only at the turn of the hour): it seemed to do nothing
+    m = ot.OTMemory()
+    ot.decide(H0 + 60, 0.0, 20.9, 19.0, m, CS, True)
+    m.level_hour = H0 // 3600                                              # switched off earlier this hour
+    wait = ot.decide(H0 + 1800, 4.0, 20.9, 19.0, m, CS, True)
+    assert wait.level == 0 and wait.why.code == "ot_wait_hour"
+    now = ot.decide(H0 + 1860, 4.0, 20.9, 19.0, m, CS, True, start_now=True)
+    assert now.level > 0 and now.flow > 0 and now.why.code != "urgent", now
+
+
+def test_no_minimum_run_for_a_unit_that_rests():
+    # 18-12 21:15-21:45: asked on, the pump rested (its own wait after a stop), the plan off: 29.5 °C stayed asked for
+    # a "minimum run" of a unit that never started. A stop costs nothing then; while it runs the minimum run holds.
+    m = ot.OTMemory()
+    ot.decide(H0 + 60, 3.0, 20.9, 19.0, m, CS, True, start_now=True)
+    starting = ot.decide(H0 + 300, 0.0, 20.9, 19.0, ot.OTMemory(**{**m.as_dict()}), CS, True, resting=True)
+    assert starting.level > 0, starting               # the first minutes: CH lags a start, keep the minimum run
+    resting = ot.decide(H0 + 700, 0.0, 20.9, 19.0, ot.OTMemory(**{**m.as_dict()}), CS, True, resting=True)
+    running = ot.decide(H0 + 700, 0.0, 20.9, 19.0, m, CS, True, running=True)
+    assert resting.level == 0 and running.level > 0 and running.why.code == "min_run", (resting, running)
+
+
+def test_a_start_asks_enough_and_then_keeps_the_dt_limit():
+    # 20-12 21:01: running at a return of 20.2 with a ΔT limit of 4, the "lowest output" floor asked 31 °C (10 K above).
+    # 21-12 23:01: the limit from the first minute asked 21.5 °C at a return of 17.3, and the unit did not start at all
+    cs = ot.OTSettings(**{**CS.__dict__, "max_dt": 4.0})
+    m = ot.OTMemory(mcp=1.4)
+    usual = ot.flow_for(cs.q_min, 20.1, cs.k, cs.n)
+    for t in (60, 180, 660):                            # until it runs: the usual flow, however cold the return
+        d = ot.decide(H0 + t, cs.q_min, 20.1, 19.0, m, cs, True, return_temp=17.3, measured_kw=0.0, measured_flow=19.5)
+        assert d.level > 0 and d.flow >= usual, d
+        assert d.why.code != "ot_dt_limit"
+    # it runs: no heat yet in the first reading, which is not a defrost to hold the start's flow through
+    d1 = ot.decide(H0 + 780, cs.q_min, 20.1, 19.0, m, cs, True, return_temp=20.2, running=True, measured_kw=0.0, measured_flow=20.5)
+    assert d1.flow <= 20.2 + 4.0 + cs.step, d1
+    # it starts at ~7 kW, its flow above the request: not below what it makes, or it stops itself
+    d2 = ot.decide(H0 + 900, cs.q_min, 20.1, 19.0, m, cs, True, return_temp=20.8, running=True, measured_kw=7.0, measured_flow=26.0)
+    assert 26.0 - ot.GUARD - cs.step / 2 <= d2.flow <= 26.5, d2
+    # a defrost later in the run (not running for minutes, the return drops): not back to the start's flow, not lowered
+    t = H0 + 780
+    for i in range(1, 16):
+        ot.decide(t + i * 120, cs.q_min, 20.1, 19.0, m, cs, True, return_temp=23.0, running=True, measured_kw=cs.q_min, measured_flow=26.0)
+    before = m.flow
+    d3 = ot.decide(t + 32 * 60, cs.q_min, 20.1, 19.0, m, cs, True, return_temp=18.0, running=False, measured_kw=0.0, measured_flow=20.0)
+    assert d3.flow <= before + cs.step, (before, d3)
+    # stopped by itself for longer than a defrost: it has to start again, so the usual flow
+    d4 = ot.decide(t + 50 * 60, cs.q_min, 20.1, 19.0, m, cs, True, return_temp=18.0, running=False, measured_kw=0.0, measured_flow=19.0)
+    assert d4.flow >= usual, d4
+    # off and on again: a new start
+    ot.decide(H0 + 7300, 0.0, 20.5, 19.0, m, cs, True, return_temp=20.0)
+    assert m.ran_at is None and m.ran_since is None
 
 
 if __name__ == "__main__":

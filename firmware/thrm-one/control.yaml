@@ -8,8 +8,8 @@
 #                     heating curve until a command comes in again.
 #   "Heating curve"   the box always steers itself: heating curve on the outside temperature, heat demand
 #                     on/off on the room temperature (if it is fresh).
-# Limits always apply: Min Flow..Max Flow (hard max 45 °C); start at return + 2; upwards immediately up to a Soft Start Above
-# difference, above that 1 °C per minute; downwards immediately;
+# Limits always apply: Min Flow..Max Flow (hard max 45 °C). When the box steers itself (heating curve or Roost's
+# stored plan) at most Max Delta T above the return (1.10.0, instead of the soft start; Roost does this itself while it steers);
 # heat demand at least Min Run Time on and Min Off Time off (short-cycling protection).
 # Room influence (Room Influence) shifts the heating curve by the difference room target - room.
 
@@ -190,13 +190,15 @@ number:
     restore_value: true
     mode: box
     entity_category: config
-  # Soft start: only ramp up (1 °C/min) if the gap to the target is larger than this; 0 = always immediately.
+  # At most this much above the return when the box steers itself (since 1.10.0 instead of the soft start); 0 = no limit.
+  # A floor takes about 1.2 kW per degree at ~1 m³/h: 5 K ~ 6 kW, enough for cold weather; with the room far too cold
+  # (2 °C below its target) there is no limit.
   - platform: template
-    id: soft_start_above
-    name: "Soft Start Above"
+    id: max_delta_t
+    name: "Max Delta T"
     unit_of_measurement: "°C"
     min_value: 0
-    max_value: 20
+    max_value: 15
     step: 0.5
     initial_value: 5
     optimistic: true
@@ -631,26 +633,18 @@ script:
           float lock = 0;
           if (hold) lock = ((id(demand_on) ? id(min_on_time).state : id(min_off_time).state) * 60000.0f - since(id(demand_ms))) / 1000.0f;
 
-          // Apply: without heat demand CH off and flow at Min Flow (ready for a soft start)
+          // Apply: without heat demand CH off and flow at Min Flow
           float next = lo;
           if (demand) {
-            const float target = held_on ? lo : std::max(lo, std::min(hi, want));
-            // Soft start: begin at return + 2 °C (then the pump starts right away), at least Min Flow, never above the target.
-            // If the difference to the target is at most Soft Start Above, go straight to the target; otherwise 1 °C per minute.
-            // (The Weheat always starts high itself; ramping up only helps with a large gap, against a long high compressor speed.)
-            float floor = lo;
+            float target = held_on ? lo : std::max(lo, std::min(hi, want));
+            // When the box steers itself (heating curve, or Roost's plan without Roost): at most Max Delta T above the
+            // return, never below Min Flow; no limit with the room 2 °C below its target. While Roost steers, Roost does this.
             const float ret = id(ot_t_return).state;
-            if (!id(bus_comm_error).state && !std::isnan(ret)) floor = std::max(lo, std::min(ret + 2.0f, hi));
-            floor = std::min(floor, target);
-            float cur = id(ot_t_set).state;
-            if (std::isnan(cur) || cur < floor) cur = floor;
-            const float step_lim = id(soft_start_above).state;
-            if (step_lim <= 0 || target - cur <= step_lim) {
-              next = target;
-            } else {
-              const float max_up = std::max(0.1f, dt / 60000.0f); // 1 °C per minute
-              next = cur + max_up;
-            }
+            const bool ret_ok = !id(bus_comm_error).state && !std::isnan(ret) && !id(ot_dhw_active).state;
+            const float mdt = id(max_delta_t).state;
+            const bool cold_room = !std::isnan(room) && room < id(room_setpoint).state - 2.0f;
+            if (state[0] != 'h' && ret_ok && mdt > 0 && !cold_room) target = std::min(target, std::max(lo, ret + mdt));
+            next = target;
           }
           next = roundf(next * 10.0f) / 10.0f;
           if (std::isnan(id(ot_t_set).state) || fabsf(id(ot_t_set).state - next) >= 0.1f)
@@ -672,7 +666,7 @@ script:
           auto pub = [](sensor::Sensor *s, float v) {
             if (std::isnan(v) ? !std::isnan(s->state) : (std::isnan(s->state) || fabsf(s->state - v) >= 0.05f)) s->publish_state(v);
           };
-          pub(id(flow_active), next);
+          pub(id(flow_active), demand ? next : 0.0f); // 0 without heat demand (ID 1 itself stays at Min Flow)
           pub(id(room_adjust), room_adj);
           pub(id(demand_lock), roundf(lock));
           pub(id(curve_flow), curve);

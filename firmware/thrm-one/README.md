@@ -21,7 +21,7 @@ take a flow setpoint (OpenTherm ID 1) should work, but have not been tested.
 | `thrm-one-roost.yaml` | The device: Wi-Fi, API, version, the action `set_plan`; includes the files below |
 | `base.yaml` | Hardware (pins, OpenTherm interface), from elvinhome |
 | `opentherm.yaml` | What goes over the bus: only the IDs the heat pump answers |
-| `control.yaml` | Who steers, the limits, anti-cycling, soft start, the fallback heating curve and Roost's plan |
+| `control.yaml` | Who steers, the limits, anti-cycling, the ΔT limit, the fallback heating curve and Roost's plan |
 | `ha-sensors.yaml` | Room and outdoor sensor from Home Assistant (set on the device) |
 | `wifi-setup.yaml`, `web-login.yaml`, `ethernet.yaml`, `status-led.yaml` | Wi-Fi without reflashing, the web page login, optional Ethernet, the LED codes |
 | `web/` | The box's own web page (`http://<ip>/`, login `admin` / `Roost` until you change it) |
@@ -73,11 +73,12 @@ its limits and falls back by itself. Any OpenTherm master that keeps the same ag
 | Entity | Meaning |
 |---|---|
 | `sensor.…_control_state` | Who steers: `home_assistant` · `curve` · `curve_ha_offline` · `curve_no_command` · `plan_ha_offline` · `plan_no_command` · `off` |
-| `sensor.…_flow_setpoint_active` | What goes to the heat pump as ID 1 now (after limits and soft start) |
+| `sensor.…_flow_setpoint_active` | The flow asked of the heat pump now, after the limits (0 without heat demand) |
 | `sensor.…_flow_temperature`, `…_return_temperature`, `…_air_inlet_temperature` | IDs 25, 28 and 27 (on a monoblock, 27 is the outdoor unit's air inlet) |
 | `binary_sensor.…_heat_demand`, `…_heating_active`, `…_compressor_running`, `…_hot_water_active`, `…_fault` | ID 0 |
 | `sensor.…_max_flow_limit_heat_pump` | ID 49: the highest flow the heat pump accepts (a Weheat: 40 °C) |
 | `number.…_min_flow`, `…_max_flow`, `…_min_run_time`, `…_min_off_time` | The box's limits; Roost plans within them |
+| `number.…_max_delta_t` | The most the flow may be above the return; Roost reads and sets it as its own ΔT limit |
 | `sensor.…_plan_hours_left` | Hours left of Roost's plan on the box (0 = none) |
 | `binary_sensor.…_communication_error` | The heat pump has not answered for 10 s |
 
@@ -87,7 +88,9 @@ its limits and falls back by itself. Any OpenTherm master that keeps the same ag
 - Anti-cycling: heat demand at least *Min Run Time* on (default 30 min) and *Min Off Time* off (15 min), also while
   Roost steers. Only the *Heating* switch goes straight through. In the first minute after a restart the demand of
   before the restart holds.
-- Soft start: a new demand starts at return + 2 °C; a gap of more than *Soft Start Above* (5 °C) rises 1 °C per minute.
+- When the box steers itself (its curve, or Roost's plan without Roost): at most *Max Delta T* (5 °C, 0 = no limit) above
+  the return, so the heat pump runs calm; no limit with the room 2 °C below its target. While Roost steers, Roost keeps to
+  the same value itself (since 1.10.0; it replaces *Soft Start Above*, so set it again once after updating).
 - Hot water: the box sends no hot-water setpoint and leaves hot water enabled; the heat pump makes it itself.
 
 **When requests stop**
@@ -97,7 +100,7 @@ its limits and falls back by itself. Any OpenTherm master that keeps the same ag
 | Roost writes | Follows *Flow Setpoint* within the limits | `home_assistant` |
 | No request for *Command Timeout* (15 min), Home Assistant still there | Roost's plan if it has one, else its own curve with the room on/off | `plan_no_command` / `curve_no_command` |
 | Home Assistant gone for *Command Timeout* | Roost's plan if it has one, else its own curve (the room counts 30 more minutes) | `plan_ha_offline` / `curve_ha_offline` |
-| Requests come back | Roost again at once, without a jump (soft start) | `home_assistant` |
+| Requests come back | Roost again at once | `home_assistant` |
 | Restart or power cut | The last request, mode and curve from flash; the timeout counts from the start; no plan | — |
 | No outdoor temperature | The chosen source → the other one → *Fixed Flow* | `outside_source` |
 

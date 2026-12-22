@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.10.0 — a new card, a new icon, and setup from the phone
+
+**For everyone** — the card has a new design that says in one sentence what your heat pump does and why, setup from the phone app no longer gets stuck, and steering over OpenTherm runs calmer.
+
+### New
+- **A new design for the card**: one sentence on what happens and why, the house with the heat it holds, the hours ahead in one graph you can slide over, and the tabs *Now*, *Look back*, *Energy* and *Comfort*. Temperatures and comfort periods can be dragged, *warmer* takes 1, 2 or 4 hours, *pause* 1 to 8 hours, *away* also a date. Everything the classic card does is in it. It is the default, also on dashboards that have the card already; for the classic one choose *Design* in the card's editor, or switch in the card on one device. An older browser that cannot draw it (iOS before 16.2) keeps the classic one
+- **Warmer for a while**: *warmer* on the card, the buttons *Warm up for 2 hours* and *End warm up*, and the actions `roost.warm_up` and `roost.warm_up_end` raise the comfort temperature for a few hours; after that Roost carries on as before
+- **A limit on the flow above the return** (OpenTherm, *Flow at most this far above the return*, default 5 K, 0 = off): once the heat pump runs, the flow Roost asks stays at most this much above the return, so the heat pump runs calm instead of making a short peak. The planner knows what the floor takes within it
+- **A notice when the heat pump does not follow the OpenTherm box**: can be switched off under *Configure → Steering*
+
+### Improvements
+- **A new icon**: the bird on the roof redrawn in a few clear shapes, readable when small, the same in light and dark; the card shows the same bird on the roof instead of a stock one
+- **The electric element in the indoor unit** (Weheat): the heat pump panel shows when it is on and its minutes, electricity and cost today and yesterday; the main sensor has them in `heater`. Its electricity was already in today's cost through the indoor unit's meter, but nowhere to be seen as such. With thermostat steering, an element that comes on after Roost raised the setpoint now lowers that day's saving
+- **A thermostat entity that only shows the thermostat** (for example a template climate, #11): in active mode Roost compares its own writes with the setpoint the heat pump reports. Two writes in a row without effect give a notice, and Roost no longer counts as ready to steer. In shadow mode nothing is written, so there it cannot be seen
+- **Learning the house says why it could not**: which hours are missing on which days, or which value ran out of range, instead of "no test data". Every construction year and floor area of the building register is now tested to start within bounds and to learn
+- **THRM ONE firmware 1.10.1**: *Max Delta T* replaces the soft start (at most this much above the return while the box steers itself; Roost reads and sets the same value), and *Flow Setpoint Active* is 0 without heat demand. After updating, set *Max Delta T* once
+- **Card**: the next change fits its tile on a phone; the look back says what Roost *asked* when it really steered; the table names the flow over OpenTherm and says a day's cost is for heating; the OpenTherm settings sit under how the heat pump is steered
+
+### Fixes
+- **Setup from the phone app** (#12): when the app came back from Weheat's login page without the setup screen, that attempt stayed open and Home Assistant refused every new one (*already in progress*) until a restart. Adding Roost again now drops the lost attempt and goes on without the login page; Home Assistant asks for the login after the setup
+- **The limit on starts counts the starts already made** (OpenTherm, *At most this many starts per 24 hours*): Roost only looked at the next 24 hours, so every stop made room for a new start; with a limit of one a heat pump that started at 23:00 was still planned off at 7:00 and on again at 12:00. Now it runs on, unless the room gets clearly too cold
+- **Card**: the panel on how the heat pump is controlled wraps its text instead of cutting it off, and no longer shows a half-filled sentence when the control is not known; the weekly periods show what Roost has as long as you change nothing
+- **The saving over OpenTherm compares like with like**: the steady thermostat now pays for the indoor unit's pumps while it heats, as Roost's plan already did, so the saving no longer reads too low (about €0.15–0.30 a day in mild weather). The nightly check of a day leaves those pumps out, since the heat pump's own meter does too. The days still in the hourly log are worked out again after the update
+
+### After updating
+Update in HACS (turn on *Show beta versions* for Roost), or install the new `roost.zip`, and restart Home Assistant; then reload the dashboard (Ctrl+F5, or close and open the app). Your settings and what Roost learned stay. The card opens in the new design: for the classic one, choose it at the bottom of *Comfort* or in the card's editor. With a THRM ONE: flash firmware 1.10.1 and set *Max Delta T* once.
+
 ## v0.9.2 — the house model for a large old house
 
 **For everyone using the building register, most of all in a large house built before about 1946** — the house model could stay *unknown* for good.

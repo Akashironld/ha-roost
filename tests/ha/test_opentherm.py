@@ -555,3 +555,101 @@ async def test_removing_roost_clears_its_plan_on_the_box(hass: HomeAssistant, we
     await hass.async_block_till_done()
     assert sent[-1].data == {"flows": [], "outside": [], "sec_into_hour": 0}
     assert selects[-1].data["option"] == "Heating curve"
+
+
+async def test_max_dt_from_the_card(hass: HomeAssistant, weheat: str) -> None:
+    """The ΔT limit (flow above the return) is a setting the card changes without a reload; 0 switches it off."""
+    entry, *_ = await _setup(hass, weheat)
+    m = entry.runtime_data
+    st = hass.states.get("sensor.roost_planned_setpoint")
+    assert st.attributes["opentherm"]["max_dt"] == 5.0
+    await hass.services.async_call("roost", "set_settings", {"ot_max_dt": 0}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.runtime_data is m and m.otc.settings().max_dt == 0.0 and m.otc.q_dt_max() is None
+    await hass.services.async_call("roost", "set_settings", {"ot_max_dt": 4.5}, blocking=True)
+    await hass.async_block_till_done()
+    assert m.otc.settings().max_dt == 4.5
+
+
+async def test_warm_up_for_a_while(hass: HomeAssistant, weheat: str) -> None:
+    """"I'm cold": warmer for a while (button or service), shown on the sensor, ended by hand; it ends away."""
+    entry, *_ = await _setup(hass, weheat)
+    m = entry.runtime_data
+    await m.care.async_away(time.time() + 86400, None)
+    await hass.services.async_call("roost", "warm_up", {"temperature": 21.5, "hours": 1}, blocking=True)
+    await hass.async_block_till_done()
+    st = hass.states.get("sensor.roost_planned_setpoint")
+    assert st.attributes["warm_to"] == 21.5 and st.attributes["warm_until"] and not m.is_away()
+    assert m.settings().store_max >= 21.5
+    await hass.services.async_call("roost", "warm_up_end", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.roost_planned_setpoint").attributes["warm_to"] is None
+    button = next(s.entity_id for s in hass.states.async_all("button") if s.entity_id.endswith("warm_up_for_2_hours"))
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    await hass.async_block_till_done()
+    assert m.warm_to() == round((m.settings().comfort + 1.0) * 2) / 2
+    # the room already above comfort: 1 °C warmer than the room (18-12: 21.0 asked at 20.9 seemed to do nothing)
+    hass.states.async_set(ROOM, "21.2", {"unit_of_measurement": "°C", "device_class": "temperature"})
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    await hass.async_block_till_done()
+    assert m.warm_to() == 22.0
+
+
+async def test_the_box_gets_the_comfort_set_now(hass: HomeAssistant, weheat: str) -> None:
+    """18-12: comfort 21 from the card, the heat pump's app still showed 20 (the box takes "room" of the curve advice
+    as its room setpoint, and the advice is worked out at night)."""
+    from custom_components.roost import curve
+    entry, *_ = await _setup(hass, weheat)
+    m = entry.runtime_data
+    m.curve_advice = curve.CurveAdvice(points=[[-20, 40, None], [20, 20.5, None]], room=20.0, ua_kw=0.15, base_kw=0.0,
+                                       margin_kw=0.0, k_kw=0.5, n=1.1, cycling_from=None, days=10, hours=100,
+                                       out_min=0.0, out_max=10.0, reliable=True)
+    await hass.services.async_call("roost", "set_settings", {"comfort": 21.0}, blocking=True)
+    await hass.async_block_till_done()
+    st = next(s for s in hass.states.async_all("sensor") if s.entity_id.endswith("heating_curve_advice"))
+    assert st.attributes["room"] == 21.0 and st.attributes["curve_room"] == 20.0
+
+
+async def test_a_heat_pump_not_following_the_box_is_a_notice_that_can_be_switched_off(hass: HomeAssistant, weheat: str) -> None:
+    """18-12: the Weheat set to its own heating curve in its app heated on while the box asked nothing; Roost steered
+    nothing and did not say so. 30 min of that is a notice; the option ot_warn_not_following switches it off."""
+    entry, *_ = await _setup(hass, weheat)
+    m = entry.runtime_data
+    hass.states.async_set("binary_sensor.thrm_one_a1b2c3_heat_demand", "off")
+    m.otc.heating = lambda: True
+    t = time.time()
+    m.otc.watch_followed(t, True)
+    m.otc.watch_followed(t + 1900, True)
+    assert "opentherm_not_followed" not in m.health.issues              # a run-on after a stop: not yet
+    m.otc.watch_followed(t + 3700, True)
+    assert "opentherm_not_followed" in m.health.issues and m.otc.info()["not_following"]
+    hass.states.async_set("binary_sensor.thrm_one_a1b2c3_heat_demand", "on")
+    m.otc.watch_followed(t + 3800, True)
+    assert "opentherm_not_followed" not in m.health.issues              # the box asks: followed
+    hass.states.async_set("binary_sensor.thrm_one_a1b2c3_heat_demand", "off")
+    await hass.services.async_call("roost", "set_settings", {"ot_warn_not_following": False}, blocking=True)
+    await hass.async_block_till_done()
+    m.otc.watch_followed(t + 4000, True)
+    m.otc.watch_followed(t + 8000, True)
+    assert "opentherm_not_followed" not in m.health.issues and m.otc.info()["warn_not_following"] is False
+
+
+async def test_the_box_owns_the_dt_limit(hass: HomeAssistant, weheat: str) -> None:
+    """THRM ONE 1.10.0 has its own Max Delta T (used when it steers alone): one value for both. Roost reads it, and a
+    change through roost.set_settings goes to the box too."""
+    entry, numbers, *_ = await _setup(hass, weheat)
+    m = entry.runtime_data
+    box = "number.thrm_one_a1b2c3_max_delta_t"
+    hass.states.async_set(box, "4.0", {"min": 0, "max": 15, "step": 0.5})
+    assert m.otc.max_dt() == 4.0 and m.otc.info()["max_dt_entity"] == box
+    await hass.services.async_call("roost", "set_settings", {"ot_max_dt": 6.5}, blocking=True)
+    await hass.async_block_till_done()
+    assert any(c.data.get("entity_id") == box and c.data.get("value") == 6.5 for c in numbers)
+    # set while the box is away (a restart): written once it is back, the box's old value does not win
+    hass.states.async_set(box, "unavailable")
+    await hass.services.async_call("roost", "set_settings", {"ot_max_dt": 3.0}, blocking=True)
+    await hass.async_block_till_done()
+    assert m.otc.box_pending == {box: 3.0}
+    hass.states.async_set(box, "6.5", {"min": 0, "max": 15, "step": 0.5})
+    await m.otc.async_box_pending()
+    assert not m.otc.box_pending and any(c.data.get("entity_id") == box and c.data.get("value") == 3.0 for c in numbers)

@@ -16,6 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from . import RoostConfigEntry, curve, defrost, loadcast, planner, schedule
 from .const import CONF_DAY_FROM, CONF_DAY_TO, CONF_THERMOSTAT
+from .core import meters as cmeters
 from .entity import RoostEntity
 
 # read only (the manager computes everything): no limit on parallel updates
@@ -69,6 +70,8 @@ class SetpointSensor(RoostEntity, SensorEntity):
                  "paused_until": datetime.fromtimestamp(m.mem.pause_until, tz=dt_util.UTC).isoformat() if m.mem.pause_until else None,
                  "away_until": datetime.fromtimestamp(m.mem.away_until, tz=dt_util.UTC).isoformat() if m.is_away() else None,
                  "away_min": m.settings().away_min if m.is_away() else None,
+                 "warm_to": m.warm_to(),
+                 "warm_until": datetime.fromtimestamp(m.mem.warm_until, tz=dt_util.UTC).isoformat() if m.warm_to() is not None else None,
                  "comfort": s.comfort, "day_min": s.day_min, "night_min": s.night_min, "store_max": s.store_max,
                  "lowest_setpoint": s.sp_min, "day_from": int(m.conf[CONF_DAY_FROM]), "day_to": int(m.conf[CONF_DAY_TO]),
                  "weekly_comfort": bool(m.conf.get(schedule.ENABLED)),
@@ -85,6 +88,8 @@ class SetpointSensor(RoostEntity, SensorEntity):
                  "comfort_week": m.conf.get(schedule.WEEK) or None}
         now = time.time()
         attrs.update(m.card.view(now))        # how the unit is controlled, the unit now, the header, the saving worked out
+        if m.ent.get("heater"):               # the electric element in the indoor unit: now, today, yesterday
+            attrs["heater"] = cmeters.heater_view(m.meters, m.heater_on())
         attrs["control"] = "opentherm" if m.ot else "thermostat"
         attrs["control_choices"] = m.care.control_choices()
         if m.ot:
@@ -519,7 +524,9 @@ class HeatingCurveSensor(RoostEntity, SensorEntity):
         a, w = self.mgr.curve_advice, self.mgr.weheat.settings or {}
         out = {"control": w.get("control"), "current": w.get("curve"), "settings_at": w.get("at")}
         if a:
-            out.update({"points": a.points, "room": a.room, "cycling_from": a.cycling_from, "reliable": a.reliable,
+            # "room": the comfort now, not the one the curve was worked out at (nightly): the OpenTherm box takes it
+            # as its room setpoint and passes it on (ID 16), so the heat pump's app showed 20 a day after 21 was set
+            out.update({"points": a.points, "room": self.mgr.settings().comfort, "curve_room": a.room, "cycling_from": a.cycling_from, "reliable": a.reliable,
                         "days": a.days, "hours": a.hours, "out_min": a.out_min, "out_max": a.out_max,
                         "heat_loss_w_per_k": round(a.ua_kw * 1000), "emitter_w_per_k": round(a.k_kw * 1000), "n": a.n,
                         "margin_kw": a.margin_kw, "base_kw": a.base_kw, "extrapolated": a.extrapolated,

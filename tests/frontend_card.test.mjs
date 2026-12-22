@@ -28,7 +28,7 @@ test("every reason Roost gives has a text in all four languages", () => {
   for (const lang of ["en", "nl", "de", "fr"]) {
     const c = card(lang);
     for (const code of codes) {
-      const text = c._why(code, { kw: 1.3, q_min: 2.8, ct: 30, sp: 21, min: 20, at: 7, room: 20, state: "curve" }, "");
+      const text = c._why(code, { kw: 1.3, q_min: 2.8, ct: 30, sp: 21, min: 20, at: 7, room: 20, state: "curve", dt: 5 }, "");
       assert.ok(text && !/\{\w+\}/.test(text), `${lang} ${code}: ${text}`);
     }
   }
@@ -187,4 +187,70 @@ test("an OpenTherm box Roost writes to: the control pill says Roost via OpenTher
   // without a box: the step check as before
   const th = card("nl", base);
   assert.equal(th._ctrlState(th._hass.states["sensor.roost_planned_setpoint"].attributes).det, "heating_curve");
+});
+
+test("the heating curve view: the points are for curve_room, shown for the comfort now (room)", () => {
+  const adv = { points: [[-20, 40, null], [-10, 34, null], [0, 29, null], [9, 26, 30.8], [20, 20.5, null]], ua_kw: 0.15,
+    k_kw: 0.5, n: 1.1, days: 30, hours: 300, reliable: true, out_min: -2, out_max: 12 };
+  const view = (attrs, curveRoom) => {
+    const c = card("en");
+    c._sib = (k) => (k === "heating_curve" ? { state: "30", attributes: attrs } : null);
+    if (curveRoom !== undefined) c._curveRoom = curveRoom;
+    return c._curveView();
+  };
+  // comfort set to 21 today, the curve worked out at 20 last night == the old card looking at 20 + "what if 21"
+  assert.equal(view({ ...adv, room: 21, curve_room: 20 }), view({ ...adv, room: 20 }, 21));
+  assert.notEqual(view({ ...adv, room: 21, curve_room: 20 }), view({ ...adv, room: 20 }));
+});
+
+test("the box's own Max Delta T is the value the card sets; the notice switch goes to Roost", () => {
+  const attrs = { opentherm: { max_dt: 5, max_dt_entity: "number.box_max_delta_t", warn_not_following: true, not_following: true } };
+  const c = card("nl", attrs, { "number.box_max_delta_t": { state: "4.5", attributes: { min: 0, max: 15, step: 0.5 } } });
+  const sp = c._spec("ot_max_dt", attrs);
+  assert.equal(sp.eid, "number.box_max_delta_t");
+  assert.equal(sp.cur, 4.5);
+  const none = card("nl", { opentherm: { max_dt: 5 } })._spec("ot_max_dt", { opentherm: { max_dt: 5 } });
+  assert.equal(none.eid, undefined);
+  assert.equal(none.cur, 5);
+  const html = c._otSettings(Object.assign({ comfort: 21 }, attrs));
+  assert.ok(html.includes("data-otwarn") && html.includes("eigen stooklijn"), html.slice(0, 200));
+});
+
+test("over OpenTherm the settings say Roost steers, the box's own settings under it; enough samples without 'of 72'", () => {
+  const ot = { control: "opentherm", steering: true, starts_planned: 1, learned: { steady: 159, starts: 7 }, learn_need: { steady: 72, starts: 8 } };
+  for (const [lang, asked, start] of [["nl", /159 stabiele metingen . 7 van 8 starts/, /1 start gepland/], ["en", /159 steady samples . 7 of 8 starts/, /1 start planned/],
+    ["de", /159 stabilen Messungen . 7 von 8/, /1 Start geplant/], ["fr", /\(159 /, /1 d\u00e9marrage pr\u00e9vu/]]) {
+    const c = card(lang, { comfort: 20, store_max: 23, control: "opentherm", control_method: null, opentherm: ot });
+    const h = c._settingsAll(c._hass.states["sensor.roost_planned_setpoint"].attributes);
+    assert.match(h, /Roost via OpenTherm/, lang); assert.match(h, asked, lang); assert.match(h, start, lang);
+    assert.doesNotMatch(h, /Nog niet bekend|Not known yet/, lang);
+    assert.ok(h.indexOf('data-num="comfort"') < h.indexOf('data-k="otset"'), lang);
+    assert.equal(h.split('data-k="otset"').length, 2, lang);
+  }
+  const less = card("nl", { opentherm: { ...ot, learned: { steady: 10, starts: 9 } } });
+  assert.equal(less._learnProgress(less._hass.states["sensor.roost_planned_setpoint"].attributes.opentherm), "10 van 72 stabiele metingen \u00b7 9 starts");
+});
+
+test("money below zero has its minus in front, and no minus on a rounded zero", () => {
+  const c = card("nl", {});
+  assert.match(c._money(-0.66), /^\u2212\u2060\u20ac\s0,66$/);
+  assert.doesNotMatch(c._money(-0.001), /\u2212|-/);
+  assert.match(c._money(1.5), /^\u20ac\s1,50$/);
+});
+
+test("the plan table names the flow over OpenTherm and the setpoint with a thermostat", () => {
+  const plan = [[30, 20.5, 0.7, 30, 30, 0], [0, 20.4, 0, 31, 31, 0]];
+  const t = (extra) => { const c = card("nl", { plan, start: "2026-12-21T20:00:00+00:00", ...extra }); return c._tableAhead(c._hass.states["sensor.roost_planned_setpoint"].attributes); };
+  assert.match(t({ opentherm: { control: "opentherm" } }), /<span>Aanvoer<\/span>/);
+  assert.match(t({}), /<span>Setpoint<\/span>/);
+});
+
+test("the electric element in the heat pump's panel: only when it is on or ran", () => {
+  const p = (heater, lang) => { const c = card(lang || "nl", { heater, pump_runs: {} }); return c._pumpPanel(c._hass.states["sensor.roost_planned_setpoint"].attributes); };
+  const none = { on: false, today_min: 0, today_kwh: 0, today_cost: 0, yesterday_min: 0, yesterday_kwh: 0, yesterday_cost: 0 };
+  assert.doesNotMatch(p(none), /element/); assert.doesNotMatch(p(undefined), /element/);
+  const h = p({ ...none, on: true, today_min: 12, today_kwh: 1.9, today_cost: 0.7 });
+  assert.match(h, /Elektrisch element/); assert.match(h, /nu aan/); assert.match(h, /vandaag .*12.*1,9 kWh/); assert.doesNotMatch(h, /gisteren \S*0 min/);
+  assert.match(p({ ...none, yesterday_min: 30 }, "en"), /Electric element.*yesterday/);
+  assert.match(p({ ...none, yesterday_min: 30 }, "de"), /Heizstab.*gestern/); assert.match(p({ ...none, yesterday_min: 30 }, "fr"), /hier/);
 });

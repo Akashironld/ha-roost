@@ -226,3 +226,65 @@ async def test_comfort_suggestion_starts_at_its_confirmation(hass: HomeAssistant
     flow.hass = hass
     r = await flow.async_step_init()
     assert r["type"] == "form" and r["step_id"] == "confirm"
+
+
+def _add_weheat_entity(hass: HomeAssistant, m, domain: str, key: str, state: str, attrs: dict | None = None) -> str:
+    from homeassistant.helpers import entity_registry as er
+    reg = er.async_get(hass)
+    base = reg.async_get(m.ent["state"])
+    ent = reg.async_get_or_create(domain, "weheat", f"hp-1_{key}", device_id=base.device_id, translation_key=key,
+                                  suggested_object_id=f"heat_pump_{key}")
+    hass.states.async_set(ent.entity_id, state, attrs or {})
+    m._resolve_weheat()
+    return ent.entity_id
+
+
+async def test_a_thermostat_that_only_shows_is_found_from_the_heat_pump(hass: HomeAssistant, entry) -> None:
+    """Issue #11: a template climate takes a setpoint and does nothing. Two writes without effect: a notice, not ready."""
+    from dataclasses import replace
+    m = entry.runtime_data
+    m.mode, m.check = "shadow", dict(PASSING)
+    deg = {"unit_of_measurement": "°C", "device_class": "temperature"}
+    sp = _add_weheat_entity(hass, m, "sensor", "thermostat_room_temperature_setpoint", "19.5", deg)
+    m.notices.watch_effect()
+    hass.states.async_set(sp, "20.5", deg)
+    m.notices.watch_effect()
+    m.notices.update_ready()
+    assert m.ready and m.reported_sp() == 20.5
+    now = time.time()
+    for i in range(2):
+        t = now - 20000 + i * 9000
+        m.effect.wrote(t, m.reported_sp(), 20.5, 21.5)
+        at = dt_util.utc_from_timestamp(t + 2400).isoformat()
+        m.card.cs = replace(m.card.cs, weheat_now={"method": 3, "at": at})
+        m.notices.watch_effect()
+        assert (_issue(hass, entry, "thermostat_no_effect") is not None) == (i == 1)
+    m.notices.update_ready()
+    assert not m.ready and "lever" in m.ready_missing
+    m.effect.wrote(now - 3000, 20.5, 20.5, 21.5)        # a real one after all: it arrives
+    hass.states.async_set(sp, "21.5", deg)
+    m.notices.watch_effect()
+    m.notices.update_ready()
+    assert m.ready and _issue(hass, entry, "thermostat_no_effect") is None
+
+
+async def test_the_electric_element_is_shown_and_counted_once(hass: HomeAssistant, entry) -> None:
+    m = entry.runtime_data
+    now = dt_util.utcnow()
+    assert "heater" not in hass.states.get("sensor.roost_planned_setpoint").attributes      # no such entity: nothing shown
+    eid = _add_weheat_entity(hass, m, "binary_sensor", "indoor_unit_electric_heater_state", "on")
+    kwh = {"unit_of_measurement": "kWh"}
+    hass.states.async_set(m.ent["elec_indoor"], "900.1", kwh)
+    m._last_tick = now.timestamp() - 120
+    m._count_cost(now)
+    today = m.meters.kwh_today
+    hass.states.async_set(m.ent["elec_indoor"], "901.1", kwh)
+    m._count_cost(now)
+    assert abs(m.meters.kwh_today - today - 1.0) < 1e-9 and abs(m.meters.heater_kwh - 1.1) < 1e-3      # on during both moves
+    assert m.acc.aux[0] == 240 and abs(m.acc.aux[1] - 1.1) < 1e-3
+    m._notify()
+    await hass.async_block_till_done()
+    h = hass.states.get("sensor.roost_planned_setpoint").attributes["heater"]
+    assert h["on"] is True and h["today_min"] == 4 and h["today_kwh"] == 1.1
+    hass.states.async_set(eid, "unavailable")
+    assert m.heater_on() is None

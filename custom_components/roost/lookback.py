@@ -49,6 +49,22 @@ def month_measured(days: dict[str, dict], month: str) -> dict | None:
             "ct_flat": _r(flat / kwh * 100, 1) if kwh else None}
 
 
+def heater_after_raise(entries: list[dict]) -> float:
+    """What the electric element cost (€) in heating hours in which Roost raised the thermostat, or the hour after.
+    Not on hot water (the element also heats the tank against legionella), not in shadow mode, not over OpenTherm
+    (no thermostat then). An entry holds the setpoint at the start of its hour, so a raise shows in the next one."""
+    def raised(i: int) -> bool:
+        if not 0 <= i < len(entries) - 1:
+            return False
+        if entries[i + 1]["ts"] - entries[i]["ts"] != 3600:         # an hour missing: when it was raised is not known
+            return False
+        a, b = entries[i].get("sp_t"), entries[i + 1].get("sp_t")
+        return a is not None and b is not None and b - a >= 0.25
+    return sum(e["aux_cost"] for i, e in enumerate(entries)
+               if e.get("aux_cost") and not e.get("ot") and e.get("mode") == "active" and (e.get("dhw") or 0.0) < 0.1
+               and (raised(i) or raised(i - 1)))
+
+
 def day_stats(entries: list[dict], comfort: float, by_hand: int = 0, cost_replay: float | None = None,
               steady_replay: float | None = None) -> dict:
     """One day: electricity, heat, cost, comfort, thermostat changes and how well the plan predicted the room."""
@@ -71,6 +87,10 @@ def day_stats(entries: list[dict], comfort: float, by_hand: int = 0, cost_replay
            "measured": measured(entries, comfort),
            # the replay below is Roost's plan in shadow mode: what it would have saved, not what it did
            "shadow": any(e.get("mode") == "shadow" for e in entries)}
+    aux = sum(e.get("aux_s") or 0.0 for e in entries)
+    if aux > 0:             # the electric element: minutes on, kWh and cost (not in kwh and cost: those are the heat pump's)
+        out["heater"] = {"min": round(aux / 60), "kwh": _r(sum(e.get("e_aux") or 0.0 for e in entries)),
+                         "cost": _r(sum(e.get("aux_cost") or 0.0 for e in entries), 3)}
     if cost_replay is not None and steady_replay is not None:
         out.update(saving=_r(steady_replay - cost_replay, 3), steady=_r(steady_replay, 3))
     return out

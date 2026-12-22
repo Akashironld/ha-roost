@@ -183,7 +183,8 @@
               "lowest_setpoint": "Roost ne règle jamais le thermostat plus bas. Un réglage plus bas arrête plus tôt une pompe lente, mais si Home Assistant tombe en panne, le thermostat reste là où Roost l'a laissé. Uniquement avec le pilotage par thermostat.",
               "max_above_room": "Garde un thermostat OpenTherm sur de l'eau tiède (COP élevé). Uniquement avec le pilotage par thermostat.",
               "baseline_night": "L'économie est montrée par rapport à un thermostat constant à la température de confort, le conseil habituel pour les pompes à chaleur.",
-              "weather_source": "Open-Meteo ne demande pas de compte et donne le rayonnement et le vent (le modèle de la maison utilise les deux)."
+              "weather_source": "Open-Meteo ne demande pas de compte et donne le rayonnement et le vent (le modèle de la maison utilise les deux).",
+              "min_interval": "Uniquement avec le pilotage par thermostat."
             }
           },
           "weekly_schedule": {
@@ -393,7 +394,8 @@
               "lowest_setpoint": "Roost ne règle jamais le thermostat plus bas. Un réglage plus bas arrête plus tôt une pompe lente, mais si Home Assistant tombe en panne, le thermostat reste là où Roost l'a laissé. Uniquement avec le pilotage par thermostat.",
               "max_above_room": "Garde un thermostat OpenTherm sur de l'eau tiède (COP élevé). Uniquement avec le pilotage par thermostat.",
               "baseline_night": "L'économie est montrée par rapport à un thermostat constant à la température de confort, le conseil habituel pour les pompes à chaleur.",
-              "weather_source": "Open-Meteo ne demande pas de compte et donne le rayonnement et le vent (le modèle de la maison utilise les deux)."
+              "weather_source": "Open-Meteo ne demande pas de compte et donne le rayonnement et le vent (le modèle de la maison utilise les deux).",
+              "min_interval": "Uniquement avec le pilotage par thermostat."
             }
           },
           "weekly_schedule": {
@@ -495,12 +497,16 @@
           "control": "Pilotage",
           "ot_max_starts": "Au plus autant de démarrages par 24 heures",
           "ot_start_eur": "Coût d'un démarrage",
-          "ot_device": "Boîtier OpenTherm"
+          "ot_max_dt": "Départ au plus à cet écart du retour",
+          "ot_device": "Boîtier OpenTherm",
+          "ot_warn_not_following": "Avertir si la pompe à chaleur ne suit pas le boîtier"
         },
         "data_description": {
           "ot_max_starts": "0 = pas de limite (un démarrage compte encore son électricité et le coût d'un démarrage).",
           "ot_start_eur": "Ce que vaut un démarrage évité, en plus de son électricité : l'usure, et l'heure de repos de la pompe après un arrêt. Roost n'arrête et ne redémarre alors que si cela rapporte plus que ceci.",
-          "ot_device": "Choisissez le boîtier comme appareil : Roost trouve ses entités lui-même."
+          "ot_max_dt": "Le départ suit le plancher : Roost demande au plus ce nombre de K au-dessus du retour, pour qu'une hausse du confort réchauffe le plancher pas à pas au lieu de demander tout de suite le départ maximal (meilleur COP, plus doux pour la pompe). La limite s'efface quand la maison a besoin de plus de chaleur (gel) ou que la pièce passe sous son minimum. 0 = pas de limite. Seulement avec OpenTherm ; un thermostat pilote la pièce, pas le départ.",
+          "ot_device": "Choisissez le boîtier comme appareil : Roost trouve ses entités lui-même.",
+          "ot_warn_not_following": "Un avis de réparation si la pompe chauffe une heure alors que le boîtier ne demande rien (elle suit alors sa propre courbe de chauffe réglée dans son application, pas OpenTherm)."
         },
         "sections": {
           "advanced": {
@@ -532,8 +538,11 @@
               "ot_max_flow_number": "Départ maximal du boîtier (number, facultatif)",
               "ot_follow_curve": "La courbe de secours suit Roost (switch, facultatif)",
               "ot_flow_temperature": "Température de départ du boîtier (sensor, facultatif)",
+              "ot_return_temperature": "Température de retour du boîtier (sensor, facultatif)",
               "ot_heating_active": "Chauffage actif sur le boîtier (binary sensor, facultatif)",
-              "ot_hot_water_active": "Eau chaude active sur le boîtier (binary sensor, facultatif)"
+              "ot_hot_water_active": "Eau chaude active sur le boîtier (binary sensor, facultatif)",
+              "ot_max_dt_number": "ΔT max. sur le boîtier",
+              "ot_heat_demand": "Demande de chaleur du boîtier"
             },
             "data_description": {
               "ot_min_run_time": "Roost la lit et planifie avec ; sans elle, Roost compte 30 minutes.",
@@ -671,6 +680,12 @@
       },
       "import_history": {
         "name": "Importer l'historique de Weheat"
+      },
+      "warm_up": {
+        "name": "Plus chaud 2 heures"
+      },
+      "warm_up_end": {
+        "name": "Arrêter plus chaud"
       }
     }
   },
@@ -805,6 +820,10 @@
       "title": "{name} : le thermostat est aussi modifié par une programmation",
       "description": "Des changements que Roost n'a pas faits reviennent chaque jour à la même heure : {times}. C'est une programmation dans le thermostat lui-même, ou une autre automatisation. Elle va à l'encontre de Roost : après chaque changement Roost se met en pause. Désactivez cette programmation (Roost planifie toute la journée) ou supprimez l'automatisation. Ces changements ne servent pas aux suggestions de confort."
     },
+    "thermostat_no_effect": {
+      "title": "{name} : régler le thermostat ne fait rien",
+      "description": "Roost a modifié {thermostat} deux fois, mais la consigne que la pompe à chaleur reçoit du thermostat n'a pas bougé. Cette entité ne fait probablement qu'afficher le thermostat (un template par exemple) et ne peut pas le régler. Choisissez sous Configurer → La maison et le thermostat une entité climate qui règle vraiment le thermostat. D'ici là, Roost continue de planifier mais ne peut pas piloter."
+    },
     "no_lever": {
       "title": "{name} : la consigne fait à peine varier la pompe à chaleur",
       "description": "Roost a appris qu'un changement du thermostat ne modifie la puissance de la pompe à chaleur que de {k} kW par °C. La pompe suit probablement sa propre courbe de chauffe, ou le thermostat ne transmet pas la consigne. Roost continue de planifier, mais ne peut pas ainsi déplacer la chaleur vers des heures moins chères. Vérifiez que la pompe à chaleur suit le thermostat (application Weheat)."
@@ -918,6 +937,10 @@
     "opentherm_fallback": {
       "title": "Boîtier OpenTherm non piloté par Roost",
       "description": "{name} pilote la pompe à chaleur via OpenTherm, mais le boîtier OpenTherm est en secours : il chauffe sur sa courbe de secours, ou selon le plan que Roost lui a laissé (le boîtier indique {state}). Vérifiez que Home Assistant atteint le boîtier et que son mode de régulation est Home Assistant. L'avis disparaît dès que Roost pilote à nouveau."
+    },
+    "opentherm_not_followed": {
+      "title": "{name} : la pompe à chaleur ne suit pas le boîtier OpenTherm",
+      "description": "La pompe à chaleur chauffe depuis plus d'une heure alors que le boîtier ne demande pas de chaleur. Elle suit probablement sa propre courbe de chauffe (réglée dans son application) au lieu d'OpenTherm, et Roost ne la pilote donc pas. Remettez-la sur OpenTherm dans l'application. Cet avis peut être désactivé dans les réglages OpenTherm de Roost."
     }
   },
   "services": {
@@ -955,6 +978,24 @@
       "description": "Terminer l'absence : les heures de confort comptent de nouveau.",
       "fields": {}
     },
+    "warm_up": {
+      "name": "Plus chaud un moment",
+      "description": "Plus chaud un moment (« j'ai froid ») : Roost chauffe comme pour le confort à cette température pendant ces heures, aussi hors des heures de confort (et l'absence se termine). Avec OpenTherm le départ suit toujours le plancher.",
+      "fields": {
+        "temperature": {
+          "name": "Température",
+          "description": "Par défaut : confort + 1 °C."
+        },
+        "hours": {
+          "name": "Heures"
+        }
+      }
+    },
+    "warm_up_end": {
+      "name": "Arrêter plus chaud",
+      "description": "Retour au confort réglé.",
+      "fields": {}
+    },
     "set_settings": {
       "name": "Régler les températures et les heures de confort",
       "description": "Les réglages de Roost (pas le thermostat), comme dans Configurer → Confort ; celui modifié l'emporte, les autres suivent.",
@@ -973,6 +1014,10 @@
         },
         "lowest_setpoint": {
           "name": "Consigne la plus basse"
+        },
+        "max_above_room": {
+          "name": "Consigne au plus au-dessus de la pièce",
+          "description": "Pilotage par thermostat uniquement : la consigne au plus autant au-dessus de la pièce."
         },
         "day_from": {
           "name": "Heures de confort à partir de"
@@ -1007,6 +1052,10 @@
           "name": "Démarrages par 24 h",
           "description": "OpenTherm : au plus autant de démarrages (0 = pas de limite)."
         },
+        "ot_max_dt": {
+          "name": "Plus grand ΔT départ–retour",
+          "description": "OpenTherm : le départ au plus ce nombre de K au-dessus du retour (0 = pas de limite)."
+        },
         "ot_quiet_from": {
           "name": "Calme à partir de",
           "description": "OpenTherm : début des heures calmes (heure)."
@@ -1026,6 +1075,10 @@
         "ot_quiet": {
           "name": "Heures calmes",
           "description": "Heures calmes (OpenTherm) : activées ou non."
+        },
+        "ot_warn_not_following": {
+          "name": "Avis si non suivi",
+          "description": "Un avis si la pompe chauffe sans demande du boîtier (pas sur OpenTherm)."
         }
       }
     },

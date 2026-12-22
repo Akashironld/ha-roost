@@ -138,6 +138,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         for m in targets(call):
             await m.care.async_away(until, call.data.get("minimum"))
 
+    async def warm_up(call: ServiceCall) -> None:
+        for m in targets(call):
+            await m.care.async_warm_up(call.data.get("temperature"), call.data["hours"])
+
+    async def warm_up_end(call: ServiceCall) -> None:
+        for m in targets(call):
+            await m.care.async_warm_up_end()
+
     async def home(call: ServiceCall) -> None:
         for m in targets(call):
             await m.care.async_home()
@@ -168,13 +176,18 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         vol.Optional("until"): cv.datetime, vol.Optional("days"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=60)),
         vol.Optional("minimum"): vol.All(vol.Coerce(float), vol.Range(min=5, max=20))}))
     hass.services.async_register(DOMAIN, "home", home, vol.Schema({}))
+    hass.services.async_register(DOMAIN, "warm_up", warm_up, vol.Schema({
+        vol.Optional("temperature"): vol.All(vol.Coerce(float), vol.Range(min=15, max=25)),
+        vol.Optional("hours", default=2): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=12))}))
+    hass.services.async_register(DOMAIN, "warm_up_end", warm_up_end, vol.Schema({}))
     temp = lambda lo, hi: vol.All(vol.Coerce(float), vol.Range(min=lo, max=hi))      # noqa: E731
     hour = lambda lo, hi: vol.All(vol.Coerce(int), vol.Range(min=lo, max=hi))        # noqa: E731
     hass.services.async_register(DOMAIN, "set_settings", set_settings, vol.Schema({
         vol.Optional("comfort"): temp(15, 25), vol.Optional("day_min"): temp(10, 25), vol.Optional("night_min"): temp(5, 25),
         vol.Optional("store_max"): temp(15, 28), vol.Optional("lowest_setpoint"): temp(5, 25),
+        vol.Optional("max_above_room"): temp(0.5, 3),
         vol.Optional("day_from"): hour(0, 23), vol.Optional("day_to"): hour(1, 24),
-        vol.Optional("weekly_comfort"): cv.boolean, vol.Optional("control"): vol.In(["thermostat", "opentherm"]), vol.Optional("ot_min_flow"): temp(10, 40), vol.Optional("ot_max_flow"): temp(25, 50), vol.Optional("ot_max_starts"): hour(0, 24), vol.Optional("ot_quiet"): cv.boolean, vol.Optional("ot_quiet_from"): hour(0, 23), vol.Optional("ot_quiet_to"): hour(0, 23), vol.Optional("ot_quiet_max"): temp(0.5, 10), vol.Optional("ot_relearn"): cv.boolean, vol.Optional("comfort_schedule"): dict,
+        vol.Optional("weekly_comfort"): cv.boolean, vol.Optional("control"): vol.In(["thermostat", "opentherm"]), vol.Optional("ot_min_flow"): temp(10, 40), vol.Optional("ot_max_flow"): temp(25, 50), vol.Optional("ot_max_starts"): hour(0, 24), vol.Optional("ot_quiet"): cv.boolean, vol.Optional("ot_quiet_from"): hour(0, 23), vol.Optional("ot_quiet_to"): hour(0, 23), vol.Optional("ot_quiet_max"): temp(0.5, 10), vol.Optional("ot_max_dt"): temp(0, 15), vol.Optional("ot_warn_not_following"): cv.boolean, vol.Optional("ot_relearn"): cv.boolean, vol.Optional("comfort_schedule"): dict,
         vol.Optional("pump_entities"): dict}))
     hass.services.async_register(DOMAIN, "explain_saving", explain_saving, vol.Schema({vol.Optional("day", default="yesterday"): str}),
                                  supports_response=SupportsResponse.ONLY)

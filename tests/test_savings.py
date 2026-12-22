@@ -167,5 +167,43 @@ def test_replay_with_the_thermostat_is_not_calibrated():
     assert bd["calib_kw"] == 0.0 and bd["calib_mae"] is None
 
 
+def test_the_steady_thermostat_pays_for_the_indoor_pumps_too():
+    """21-12-2026: over OpenTherm only Roost paid for the indoor unit's pumps while heating, so the saving read
+    € 0.15-0.30 a day too low; and the day's check compared them with the heat pump's own meter, which has none."""
+    house, hp = model.HouseModel(), heatpump.HeatPumpModel()
+    hours = [planner.HourIn(t_out=9.0, wind=3.0, rad=0.0, p_grid=0.35, p_own=0.35, day=True, hour=i) for i in range(24)]
+    s = planner.Settings(ot=True, ot_q_min=3.0)
+    out = {}
+    for run in (0.0, 0.06):
+        sim = planner.Simulator(house, hp, replace(s, ot_run_kw=run))
+        out[run] = planner.comparable_steady(sim, hours, 20.0, 0.0, 0.0, house, 0.5)
+    extra = out[0.06][1] - out[0.0][1]
+    assert out[0.06][2:] == out[0.0][2:]                     # the same room, only more electricity
+    assert 0.1 < extra < 0.06 * 24                           # it cycles: the pumps run part of the time
+    assert abs(out[0.06][0] - out[0.0][0] - extra * 0.35) < 1e-9
+    # frost: the pump runs anyway, nothing extra; and a thermostat plan is untouched
+    cold = [replace(h, t_out=-2.0) for h in hours]
+    a, b = (planner.comparable_steady(planner.Simulator(house, hp, replace(s, ot_run_kw=r)), cold, 20.0, 0.0, 0.0, house, 0.5) for r in (0.0, 0.06))
+    assert a == b
+
+    s = replace(s, ot_run_kw=0.06)
+    bd = planner.replay_day(house, hp, s, _ot_day(house, hp, s, 0.0))[2]
+    ran = sum(1 for h in bd["hours"] if h["sp"] > 0)
+    assert abs(bd["indoor_kwh"] - 0.06 * ran) < 1e-6
+    entries = [{"ts": START + i * 3600, "e": h["kwh"] - (0.06 if h["sp"] > 0 else 0.0), "T_end": h["t"]} for i, h in enumerate(bd["hours"])]
+    q = savings.assess_day(entries, bd, 24, START, True)
+    assert abs(q["energy_error_kwh"]) < 0.02 and q["modeled_kwh"] < bd["kwh"]
+
+    # per hour: part of the time below the lowest output, all of it above, and never during hot water
+    sim = planner.Simulator(house, hp, replace(s, ot=False))
+    sim.base_run_kw = 0.06
+    for sp, h in ((20.6, hours[0]), (24.0, hours[0]), (24.0, replace(hours[0], dhw=0.5))):
+        _T, _E, _c, _e, q, _p = sim.hour(20.0, 0.0, sp, h)
+        assert 0 < sim.indoor_kwh <= 0.06 * (1 - h.dhw) + 1e-9
+        assert sim.indoor_kwh <= 0.06 * q / 3.0 + 1e-9
+        if sp > 23:
+            assert abs(sim.indoor_kwh - 0.06 * (1 - h.dhw)) < 1e-9
+
+
 if __name__ == "__main__":
     run_all(dict(globals()))

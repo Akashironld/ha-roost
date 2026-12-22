@@ -77,6 +77,21 @@ test("weekly settings hide the legacy hour controls and remain available in ever
   }
 });
 
+test("the thermostat's own settings only on the card with thermostat steering", () => {
+  // 21-12-2026: "setpoint at most above the room" on the card (a tester's booster), like the lowest setpoint
+  const a = { comfort: 21, day_min: 20, night_min: 19, lowest_setpoint: 19, max_above_room: 0.5,
+    store_max: 23, day_from: 7, day_to: 22, control_choices: ["thermostat", "opentherm"] };
+  for (const lang of ["en", "nl", "de", "fr"]) {
+    const c = card(lang);
+    const th = c._settingsPanel({ ...a, control: "thermostat" });
+    const ot = c._settingsPanel({ ...a, control: "opentherm", opentherm: { state: "home_assistant" } });
+    assert.ok(th.includes('data-num="max_above_room"') && th.includes('data-num="lowest_setpoint"'), lang);
+    assert.ok(!ot.includes('data-num="max_above_room"') && !ot.includes('data-num="lowest_setpoint"'), lang);
+    assert.ok(!th.includes("undefined"), lang);
+    assert.ok(!c._settingsPanel({ ...a, control: "thermostat", hybrid: true }).includes('data-num="max_above_room"'), lang);
+  }
+});
+
 test("partial comfort hours draw only the scheduled quarters", () => {
   const c = card();
   c._info = () => "";

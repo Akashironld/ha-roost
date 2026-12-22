@@ -36,6 +36,7 @@ unzip it into `custom_components/roost` in your Home Assistant configuration fol
   there and restart. Your settings and what Roost learned stay (Home Assistant keeps them, not that folder).
 - Updating from 0.5.2: Home Assistant shows *Re-authenticate* at Roost once — click it and log in with your Weheat
   account.
+- Updating to 0.10.0: the card opens in a new design; the classic one is a choice in the card (*Comfort*, at the bottom) or in its editor. The days still in the hourly log are worked out again once. With the THRM ONE: flash firmware 1.10.1 and set *Max Delta T* once.
 - Updating to 0.9.1: nothing to redo; with OpenTherm there is a new setting *Cost of a start* (default €0.05). Saved days are replayed once more with the calibrated house.
 - Updating to 0.9.0: your comfort settings show as a range (*Configure → Comfort*), nothing to redo. Testing with an OpenTherm box: see [Steering over OpenTherm](GUIDE.md#steering-over-opentherm); tell what the box reports (*Control State*) when something looks off.
 - Updating to 0.6.0: Roost reads the past year of hourly logs from Weheat once more, in the background (about half an

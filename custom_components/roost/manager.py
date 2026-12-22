@@ -4,7 +4,7 @@ Split by subject: prices (prices.py), the Weheat login and history (weheat_sync.
 (hourlog.py), notices and watching for a window open (health.py); shared imports and constants in mgr_common.py."""
 from __future__ import annotations
 
-from . import curve, prices, replan, savings, weatherfetch
+from . import curve, effect, prices, replan, savings, weatherfetch
 from .cardstate import Card
 from .care import Care
 from .const import (
@@ -164,6 +164,7 @@ class RoostManager:
         self.decision: control.Decision | None = None
         self.sources: dict[str, str] = {}
         self.learn_info: dict = {}
+        self.effect = effect.Effect()               # whether the setpoints Roost writes reach the heat pump (effect.py)
         self._watch = stick.Watch()
         self._heating_since: float | None = None    # the unit has been heating since (MIN_RUN_MIN)
         self._airing_from: float | None = None      # the setpoint before Roost lowered it for an open window (contact)
@@ -236,8 +237,10 @@ class RoostManager:
             ot["ot_max_starts"] = int(c.get("ot_max_starts", 0) or 0)
             ot["ot_start_eur"] = float(c.get("ot_start_eur", 0.05))
             ot["ot_quiet"] = self.otc.quiet()
+            ot["ot_q_max"] = self.otc.q_dt_max()       # the ΔT limit: what the floor takes (None: not measured yet)
+        warm = self.warm_to() or 0.0            # warming up by hand: the setpoints (and storing) may go up to it
         return planner.Settings(comfort=float(c[CONF_COMFORT]), day_min=float(c[CONF_DAY_MIN]), night_min=float(c[CONF_NIGHT_MIN]),
-                                store_max=max(float(c[CONF_STORE_MAX]), float(c[CONF_COMFORT])), max_above_room=above,
+                                store_max=max(float(c[CONF_STORE_MAX]), float(c[CONF_COMFORT]), warm), max_above_room=above,
                                 sp_min=float(c.get(CONF_SP_MIN, c[CONF_NIGHT_MIN])),
                                 baseline_night=night if night > 0 else None,
                                 away_min=float(self.mem.away_min) if self.mem.away_min is not None else AWAY_MIN, **ot)
@@ -245,6 +248,11 @@ class RoostManager:
     def control_settings(self) -> control.ControlSettings:
         c = self.conf
         return control.ControlSettings(min_interval_min=float(c[CONF_MIN_INTERVAL]), pause_hours=float(c[CONF_PAUSE_HOURS]))
+
+    def warm_to(self, ts: float | None = None) -> float | None:
+        """"Warm up" by hand: the temperature asked for, while it lasts (None: not now)."""
+        u, to = self.mem.warm_until, self.mem.warm_to
+        return to if u and to is not None and (ts if ts is not None else time.time()) < u else None
 
     def is_away(self, ts: float | None = None) -> bool:
         u = self.mem.away_until
@@ -290,6 +298,7 @@ class RoostManager:
         self.meters = cmeters.Meters.restore(data)
         self._age_storage(data.get("storage_at"), time.time())
         self.learn_info = data.get("learn", {})
+        self.effect = effect.Effect.from_dict(data.get("effect"))
         self.log = chl.Logs.restore(data)
         self.held = cplan.Held.restore(data)
         # a plan held from before a restart was made by the code and settings then (21-11-2026: a new correction was not
@@ -404,7 +413,7 @@ class RoostManager:
         await self._store.async_save({
             "mode": self.mode, "house": self.house.as_dict(), "pump": self.pump.as_dict(), "control": self.mem.as_dict(),
             "ot": self.otc.stored(),
-            **self.meters.stored(), "learn": self.learn_info,
+            **self.meters.stored(), "learn": self.learn_info, "effect": self.effect.as_dict(),
             **self.log.stored(time.time()),
             "window_hours": sorted(h for h in self.window.hours if h > time.time() - 400 * 86400),
             **self.held.stored(), "acc": self.hl.stored_acc(),
@@ -435,6 +444,7 @@ class RoostManager:
     async def async_set_mode(self, mode: str) -> None:
         if mode != self.mode:
             self.event("mode", old=self.mode, new=mode)
+            self.effect.forget()
         was_active = self.mode == "active"
         self.mode = mode
         if was_active and mode != "active" and not self.ot:
@@ -549,9 +559,23 @@ class RoostManager:
         c = cmeters.count_cost(self.meters, dt_util.as_local(now).date().isoformat(), parts, indoor, price)
         if c.closed_day is not None:
             self.spawn(self.hl.async_close_day(c.closed_day), "close the day", background=False)
-        self.meters = c.meters
+        t = now.timestamp()
+        h_on = self.heater_on()
+        dt = min(600.0, max(0.0, t - self._last_tick)) if self._last_tick is not None else 0.0
+        ht = cmeters.track_heater(c.meters, self.meters, t, dt, h_on, price)
+        self.meters = ht.meters
+        self.acc = chl.add_heater(self.acc, ht.seconds, ht.kwh, ht.cost)
         if c.counted:
             self.acc = chl.add_elec(self.acc, c.elec, c.cost if price is not None else None)
+
+    def heater_on(self) -> bool | None:
+        """The electric element in the indoor unit is on now; None when the heat pump has no such entity or no reading."""
+        st = self.read.state(self.ent["heater"]) if self.ent.get("heater") else None
+        return st.state == "on" if st is not None and st.state in ("on", "off") else None
+
+    def reported_sp(self) -> float | None:
+        """The room setpoint the heat pump says its thermostat gives it (°C)."""
+        return self.read.temp(self.ent["thermostat_setpoint"]) if self.ent.get("thermostat_setpoint") else None
 
     def run_stats(self, t: float) -> dict:
         return cmeters.run_stats(self.meters.runs, t, dt_util.get_default_time_zone())
@@ -592,6 +616,10 @@ class RoostManager:
             self._heating_since = (self._heating_since or t) if heating else None
             e = self._energy(now, stick.HORIZON_H)
             self.prices = replace(self.prices, tariff_now=e[0].import_price[0] if e else None)
+            if self.mem.warm_until and t >= self.mem.warm_until:      # "warm up" ran out: back to comfort, planned at once
+                self.mem.warm_until = self.mem.warm_to = None
+                self.event("warm_up_end")
+                force_plan = force_plan or True
             why = self._why_plan(now, e, "forced" if force_plan is True else (force_plan or None))
             # a plan made afresh only for a reason (stick.py); otherwise the plan held is worked out again for the new
             # hour; without a plan, try again every PLAN_MINUTES
@@ -623,7 +651,7 @@ class RoostManager:
             dhw_share=self.pump.dhw_share, dhw_top=self.read.temp(self.ent.get("dhw_top")),
             dhw_now=self.pump_state() in DHW_STATES, unit_air=self.unit_air_now(), bias=self.pump.bias,
             outdoor=lambda: self.read.num(self.ent.get("outdoor")), sun=self.sun_on_house, weekly=bool(self.conf.get(schedule.ENABLED)),
-            is_day=self.is_day, corr_kw=self.corr_kw, corr_slow=self.corr_slow, away=self.is_away)
+            is_day=self.is_day, corr_kw=self.corr_kw, corr_slow=self.corr_slow, away=self.is_away, warm=self.warm_to)
 
     def _why_plan(self, now: datetime, e, force: str | None) -> str | None:
         """Why to make the plan afresh now (stick.why_plan), from what Roost measures and the forecasts now."""
@@ -740,7 +768,7 @@ class RoostManager:
                 lvl = self.otc.mem.level if self.otc.mem.level > 0 and (self.pump_state() == "heating" or self.otc.hot_water()) else (
                     w_now if w_now and w_now > 0.5 else 0.0)
                 run = partial(planner.plan_ot, self.house, self.pump, s, hours, room, self.meters.storage_e, lvl, 24, room_in,
-                              extra_rooms=len(self.rooms))
+                              extra_rooms=len(self.rooms), started=cmeters.starts_ago(self.meters.runs, t))
             else:
                 run = partial(planner.plan, self.house, self.pump, s, hours, room, self.meters.storage_e, sp_now, 24, w_now, room_in,
                               extra_rooms=len(self.rooms))
@@ -868,6 +896,7 @@ class RoostManager:
             old = self.thermostat_sp()
             try:
                 await self._async_write(d.setpoint)
+                self.effect.wrote(t, self.reported_sp(), old, d.setpoint)
                 self.event("set", old=old, new=d.setpoint, why=d.why.code, reason=self.reason.code, args=dict(self.reason.args),
                            room=room)
                 self.care.set_result(True)

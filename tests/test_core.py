@@ -106,7 +106,8 @@ def test_the_meters_are_stored_under_their_old_keys():
     m = replace(cm.Meters(storage_e=1.23456, cost_day="d", cost_today=0.5), runs=((1, 2), (3, None)), defrost_seen={7200: 61.4})
     st = m.stored()
     assert st == {"storage_e": 1.235, "defrost_seen": {"7200": 61}, "runs": [[1, 2], [3, None]],
-                  "today": {"day": "d", "cost": 0.5, "kwh": 0.0, "indoor_kwh": 0.0}}
+                  "today": {"day": "d", "cost": 0.5, "kwh": 0.0, "indoor_kwh": 0.0, "heater": [0, 0.0, 0.0],
+                            "heater_yday": [0.0, 0.0, 0.0]}}
     back = cm.Meters.restore(st)
     assert back.runs == ((1, 2), (3, None)) and back.cost_day == "d" and back.defrost_seen == {7200: 61.0}
 
@@ -218,6 +219,13 @@ def test_the_planners_hours_from_the_weather_or_the_outdoor_reading():
     assert [h.t_out for h in hs] == [5.0, 5.0] and hs[0].dhw == 0.5 and hs[0].p_imp == 0.3 and hs[1].p_imp is None
     assert cpl.hours_ahead(7200, 7300.0, prices, [], cw.Weather(), outdoor=lambda: None, **common) == []
     assert cpl.hours_ahead(7200, 7300.0, prices, [], cw.Weather(), outdoor=lambda: 4.0, **common)[0].t_out == 3.0
+    # warm up by hand until 7200 + 3000: this hour a comfort hour at 21.5 at home (also when it was night or away),
+    # the next as before
+    night = {**common, "is_day": lambda loc: False, "away": lambda ts: True}
+    hs = cpl.hours_ahead(7200, 7300.0, prices, [0.3], w, outdoor=lambda: None, **night,
+                         warm=lambda ts: 21.5 if ts < 7200 + 3000 else None)
+    assert (hs[0].warm, hs[0].day, hs[0].away) == (21.5, True, False)
+    assert (hs[1].warm, hs[1].day, hs[1].away) == (None, False, True)
 
 
 # ------------------------------------------------------------ the hour log

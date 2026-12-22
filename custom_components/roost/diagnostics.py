@@ -79,7 +79,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: RoostCo
                    "rooms": {k: v.as_dict() for k, v in m.room_models.items()}, "building": m.building},
         "learning": m.learn_info, "import": m.weheat.import_info,
         "heating_curve": m.curve_advice.as_dict() if m.curve_advice else None, "opentherm": m.otc.info() if m.ot else None, "weheat_settings": m.weheat.settings, "weheat_pump": m.weheat.pump, "hybrid": m.hybrid, "check": m.check, "ready_to_steer": m.ready, "still_missing": m.ready_missing, "ready_muted": m.ready_muted,
-        "thermostat_writable": m.notices.thermostat_writable(), "following": m.notices.following_now(),
+        "thermostat_writable": m.notices.thermostat_writable(), "setpoint_effect": m.effect.as_dict(), "following": m.notices.following_now(),
         "control": m.card.control_view(time.time()),
         "held": {"commit": m.held.commit.as_dict() if m.held.commit else None, "why": m.held.why, "fallback": m.held.fallback,
                  "unpriced_kwh_today": m.meters.unpriced_kwh},

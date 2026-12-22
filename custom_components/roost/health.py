@@ -174,7 +174,20 @@ class Notices:
         p = self.h.pump
         if p.resp_source == "learned" and p.k is not None and p.k < NO_LEVER_KW:
             return False
-        return self.thermostat_writable() is not False
+        return self.thermostat_writable() is not False and not (self.h.effect.dead and not self.h.ot)
+
+    def watch_effect(self) -> None:
+        """Do the setpoints Roost writes reach the heat pump (effect.py)?"""
+        if self.h.ot:
+            self.issue("thermostat_no_effect", False)
+            return
+        e, ent, now = self.h.effect, self.h.conf.get(CONF_THERMOSTAT), self.h.card.cs.weheat_now
+        reported = self.h.reported_sp()
+        e.watch(ent, reported)
+        st = self.h.read.state(self.h.ent.get("thermostat_setpoint"))
+        seen = (getattr(st, "last_reported", None) or st.last_updated).timestamp() if st is not None else 0.0
+        e.check(reported, min(_iso_ts(now.get("at")), seen), control_detect.method_name(now.get("method")), self.h.thermostat_sp())
+        self.issue("thermostat_no_effect", e.dead, placeholders={"thermostat": str(ent)})
 
     def following_now(self) -> bool | None:
         """Does the heat pump follow the thermostat? False as well when the unit runs on its own heating curve: it says
@@ -248,6 +261,7 @@ class Notices:
         if cold and "house_cold" not in self.h.health.issues:
             self.h.care.notify_user("house_cold", room=f"{room:.1f}", minimum=f"{low:g}")
         self.issue("house_cold", cold, placeholders={"room": f"{room:.1f}" if room is not None else "?", "minimum": f"{low:g}"})
+        self.watch_effect()
         self.update_ready(track=False)      # the lever and the heat pump's control may change any time
 
     @property

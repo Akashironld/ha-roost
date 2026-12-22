@@ -14,11 +14,14 @@ from . import curve, opentherm, otlearn, planner
 from .const import (
     CONF_OT_CH_ACTIVE,
     CONF_OT_COMM,
+    CONF_OT_DEMAND,
     CONF_OT_DHW_ACTIVE,
     CONF_OT_FLOW,
     CONF_OT_FLOW_TEMP,
     CONF_OT_FOLLOW,
     CONF_OT_MAX,
+    CONF_OT_MAX_DT,
+    CONF_OT_MAX_DT_NUM,
     CONF_OT_MAX_FLOW,
     CONF_OT_MAX_FLOW_NUM,
     CONF_OT_MAX_STARTS,
@@ -34,9 +37,11 @@ from .const import (
     CONF_OT_QUIET_FROM,
     CONF_OT_QUIET_MAX,
     CONF_OT_QUIET_TO,
+    CONF_OT_RETURN_TEMP,
     CONF_OT_START_KWH,
     CONF_OT_STATE,
     CONF_OT_STATE_OK,
+    CONF_OT_WARN_UNFOLLOWED,
     OT_ENTITY_SUFFIX,
 )
 from .core import plan as cplan
@@ -63,6 +68,7 @@ from .mgr_common import (  # the shared imports and constants  # noqa: F401
     timezone,
 )
 
+RETURN_KEEP_S = 3 * 3600    # the return seen before hot water counts through it and its settling (a run lasts 30-60 min)
 DHW_SETTLE_S = 900          # after hot water: its heat still in the pipes this long
 
 
@@ -121,6 +127,9 @@ class OTHost(Protocol):
 PLAN_BOX_HOURS = 36   # hours of the plan the box takes (THRM ONE: std::array<float, 36>)
 PLAN_SEND_TIMEOUT_S = 5
 PLAN_RETRY_S = 600      # after a failed send: again after this (26-11: the box was away at the hour, the new plan waited an hour)
+UNFOLLOWED_S = 3600      # the unit heating this long with no demand from the box: not on OpenTherm (its pump runs on
+                         # a few minutes after a stop, the box holds a demand through Min Run Time, and after the box
+                         # restarted (OTA) the Weheat ran on 40 min by itself, 18-12-2026 20:18-20:58)
 PLAN_ARRIVE_S = 120     # the box shows the plan's hours within this after a send; 0 later means it lost it
 
 
@@ -132,6 +141,9 @@ class OpenTherm:
         self.mem = opentherm.OTMemory()         # OpenTherm steering (opentherm.py)
         self.steering = False                   # the master's control mode set to Home Assistant by Roost
         self.fallback: str | None = None        # the master's state while it should be steered and is not
+        self.unfollowed_since: float | None = None   # the unit heats while the box asks nothing, since then
+        self.unfollowed_noticed = False
+        self.box_pending: dict[str, float] = {}     # a value set while the box was away: written when it is back
         self.obs: list[list] = []               # samples while the unit heats (otlearn.sample)
         self.stops: list[list] = []             # [stop, next start, heat still asked]
         self.learned = otlearn.OTLearned()
@@ -143,6 +155,7 @@ class OpenTherm:
         self.plan_sent: dict | None = None      # the plan last sent to the box for when Roost is gone: {plan_at, t, hours}
         self.plan_cleared = False               # an empty plan sent since Roost stopped steering (or since the start)
         self.clear_failed_at: float | None = None   # the empty plan could not be sent then (the box away): again later
+        self.last_return: tuple[float, float] | None = None   # (when, °C): the floor's return before hot water
 
     # ------------------------------------------------------------ kept over restarts
     def stored(self) -> dict:
@@ -163,6 +176,7 @@ class OpenTherm:
         """Forget what Roost learned of the heat pump."""
         self.obs, self.stops, self.learned = [], [], otlearn.OTLearned()
         self.mem.k_factor = 1.0
+        self.mem.mcp = None
 
     # ------------------------------------------------------------ settings
     def settings(self) -> opentherm.OTSettings:
@@ -181,7 +195,28 @@ class OpenTherm:
         lo, hi = self.flow_limits()
         return opentherm.OTSettings(q_min=self.q_min(), min_run_s=run_s if run_s is not None else opentherm.MIN_RUN_S,
                                     min_off_s=off_s if off_s is not None else opentherm.MIN_OFF_S,
-                                    min_flow=lo, max_flow=hi, k=k, n=n)
+                                    min_flow=lo, max_flow=hi, k=k, n=n, max_dt=self.max_dt())
+
+    def max_dt(self) -> float:
+        """K the flow may be above the return (0: no limit): the box's own when it has one (THRM ONE 1.10.0: it
+        limits itself the same way when it steers alone, one value for both), else Roost's setting; outside 0-30 the
+        default."""
+        b = self.host.read.num(self.box_entity(CONF_OT_MAX_DT_NUM))
+        if b is not None and 0 <= b <= 30:
+            return b
+        v = self.host.conf.get(CONF_OT_MAX_DT, opentherm.MAX_DT)
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return opentherm.MAX_DT
+        return v if 0 <= v <= 30 else opentherm.MAX_DT
+
+    def q_dt_max(self) -> float | None:
+        """The most heat a ΔT of max_dt lets through (kW): the water's measured kW per K × max_dt; None while not
+        measured or without a limit (the planner then plans up to what the unit makes)."""
+        dt = self.max_dt()
+        # in half kW (the planner's steps): the measured kW/K moves a little every tick
+        return round(self.mem.mcp * dt * 2) / 2 if dt > 0 and self.mem.mcp else None
 
     def box_entity(self, key: str) -> str | None:
         """An entity on the OpenTherm box: as set in the options, else found next to its flow setpoint (same device
@@ -397,6 +432,9 @@ class OpenTherm:
                 "q_min_setting": float(conf[CONF_OT_Q_MIN]), "indoor_kw": {"idle": h.pump.indoor_idle_kw, "run": h.pump.indoor_run_kw}, "start_kwh_setting": float(conf[CONF_OT_START_KWH]),
                 "min_flow": self.flow_limits()[0], "max_flow": self.flow_limits()[1],
                 "min_flow_entity": self.box_entity(CONF_OT_MIN_FLOW_NUM), "max_flow_entity": self.box_entity(CONF_OT_MAX_FLOW_NUM),
+                "max_dt": self.max_dt(), "mcp": self.mem.mcp, "q_dt_max": self.q_dt_max(),
+                "max_dt_entity": self.box_entity(CONF_OT_MAX_DT_NUM),
+                "warn_not_following": bool(conf.get(CONF_OT_WARN_UNFOLLOWED, True)), "not_following": self.unfollowed_noticed,
                 "max_starts": int(conf[CONF_OT_MAX_STARTS]), "quiet": self.quiet(), "quiet_on": bool(conf.get(CONF_OT_QUIET)),
                 "quiet_from": int(conf[CONF_OT_QUIET_FROM]), "quiet_to": int(conf[CONF_OT_QUIET_TO]),
                 "quiet_max": float(conf[CONF_OT_QUIET_MAX]),
@@ -443,6 +481,7 @@ class OpenTherm:
             self.mem.bad_since = None
             self.fallback = None
             h.notices.issue("opentherm_fallback", False)
+            self.watch_followed(time.time(), False)
         await h.async_save()
 
     # ------------------------------------------------------------ steering
@@ -451,6 +490,13 @@ class OpenTherm:
         where the Weheat cloud lags a minute or two. None: not known, use the Weheat state."""
         st = self.host.read.state(self.host.conf.get(key))
         return None if st is None else st.state == "on"
+
+    def resting(self, t: float) -> bool:
+        """The box says for sure the unit does not heat: its CH bit literally off (not unknown or unavailable, as
+        after an OTA), no hot water just now, and not defrosting (review 18-12-2026)."""
+        st = self.host.read.state(self.host.conf.get(CONF_OT_CH_ACTIVE))
+        return (st is not None and st.state == "off" and not self.after_dhw(t)
+                and self.host.pump_state() not in ("defrosting", "defrost"))
 
     def heating(self) -> bool:
         """The unit heats the house now: the master's CH bit, else the Weheat state."""
@@ -473,6 +519,20 @@ class OpenTherm:
             if v is not None:
                 return v
         return self._fresh_temp(self.host.ent.get("water_out"), t)
+
+    def return_now(self, t: float) -> float | None:
+        """The water coming back from the house now: what the master reads (OpenTherm ID 28, live), else the Weheat
+        cloud's. None during hot water and just after (its return is the tank's), or when neither reported lately."""
+        if self.after_dhw(t):
+            # hot water: its return is the tank's; the floor's from before it holds a while (the floor barely changes
+            # in that time), so the flow does not jump to the plan's right after it (review 18-12-2026)
+            seen = self.last_return
+            return seen[1] if seen is not None and t - seen[0] <= RETURN_KEEP_S else None
+        v = self._fresh_temp(self.box_entity(CONF_OT_RETURN_TEMP), t, max_age=300)
+        v = v if v is not None else self._fresh_temp(self.host.ent.get("water_in"), t)
+        if v is not None:
+            self.last_return = (t, v)
+        return v
 
     def after_dhw(self, t: float) -> bool:
         """Hot water now or within DHW_SETTLE_S: the pipes still hold hot water, the flow and heat say nothing about
@@ -513,14 +573,34 @@ class OpenTherm:
             if self.obs:
                 h.spawn(h._async_save_history(), "save the OpenTherm samples")
 
+    async def async_box_pending(self) -> None:
+        """A setting changed while the box was away (Max Delta T): written once it is back, so the box's old value
+        does not win silently (review 18-12-2026)."""
+        for eid, v in list(self.box_pending.items()):
+            st = self.host.hass.states.get(eid)
+            if st is None or st.state in ("unknown", "unavailable"):
+                continue
+            del self.box_pending[eid]
+            try:
+                if float(st.state) != v:
+                    await self.host.hass.services.async_call("number", "set_value", {ATTR_ENTITY_ID: eid, "value": v},
+                                                             blocking=True)
+                    self.host.event("box_setting", entity=eid, value=v)
+            except Exception as err:  # noqa: BLE001 - away again: next round
+                self.box_pending[eid] = v
+                self.host.event("error", where="box_setting", error=repr(err)[:200])
+
     async def async_control(self, t: float) -> None:
         h = self.host
+        if self.box_pending:
+            await self.async_box_pending()
         self.after_dhw(t)
         self.observe(t, self.heating())
         await self.async_reconcile()
         active = h.mode == "active"
         if h.mode == "off":
             h.decision = control.Decision(None, Reason("off"), None)
+            self.watch_followed(t, False)
             await self.async_send_plan(t)        # not steering: the box's plan is cleared
             return
         planned = h.planned_level(t)
@@ -545,7 +625,10 @@ class OpenTherm:
             self.flow_acc[2] += 1
         d = opentherm.decide(t, planned, room, hard, self.mem, self.settings(), active,
                              measured_kw=self.level_now() if heating else None, measured_flow=flow_now, running=heating,
-                             pump_max_flow=h.read.num(h.conf.get(CONF_OT_MAX)), paused_min=paused, next_level=next_level)
+                             pump_max_flow=h.read.num(h.conf.get(CONF_OT_MAX)), paused_min=paused, next_level=next_level,
+                             return_temp=self.return_now(t),
+                             start_now=bool(h.mem.warm_until and t < h.mem.warm_until),
+                             resting=self.resting(t))
         h.decision = control.Decision(d.flow if d.write else None, d.why, d.flow)
         if d.write:
             await self.async_write(t, d)
@@ -559,7 +642,24 @@ class OpenTherm:
             h.event("ot_fallback" if bad else "ot_back", state=bad)
             self.fallback = bad
         h.notices.issue("opentherm_fallback", bad is not None, placeholders={"state": bad or ""})
+        self.watch_followed(t, active and bool(self.steering) and bad is None)
         await self.async_send_plan(t)
+
+    def watch_followed(self, t: float, steering: bool) -> None:
+        """The unit heats while the box asks it nothing (heat demand off, no hot water) for UNFOLLOWED_S: it is on its
+        own heating curve (set in its app), not on OpenTherm, and Roost steers nothing (18-12-2026). A notice, which
+        the option ot_warn_not_following switches off."""
+        h = self.host
+        st = h.read.state(self.box_entity(CONF_OT_DEMAND))
+        demand = None if st is None or st.state not in ("on", "off") else st.state == "on"
+        own = steering and demand is False and self.heating() and not self.after_dhw(t)
+        self.unfollowed_since = (self.unfollowed_since or t) if own else None
+        on = bool(self.unfollowed_since and t - self.unfollowed_since >= UNFOLLOWED_S
+                  and h.conf.get(CONF_OT_WARN_UNFOLLOWED, True))
+        if on != self.unfollowed_noticed:
+            h.event("ot_not_followed" if on else "ot_followed")
+            self.unfollowed_noticed = on
+        h.notices.issue("opentherm_not_followed", on)
 
     async def async_write(self, t: float, d: opentherm.OTDecision) -> None:
         h = self.host
