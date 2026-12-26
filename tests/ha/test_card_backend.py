@@ -34,7 +34,7 @@ async def test_the_unit_idle_and_running(hass, entry):
     m = entry.runtime_data
     out = add_on_device(hass, m, "water_outlet_temperature", "31.0", "°C")
     inn = add_on_device(hass, m, "water_inlet_temperature", "27.5", "°C")
-    m._resolve_weheat()
+    m._resolve_pump()
     a = await refresh(hass, m)
     assert a["pump"]["state"] == "idle" and a["pump"]["cop"] is None          # standby: no COP, never 0
     assert a["pump"]["supply"] == 31.0 and a["pump"]["return"] == 27.5 and a["pump"]["delta_t"] == 3.5

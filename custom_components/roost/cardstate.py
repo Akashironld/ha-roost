@@ -59,8 +59,12 @@ class Card:
         return self.card_ent.get(role) or self.h.ent.get(role)
 
     def state(self) -> str | None:
-        st = self.h.read.state(self.cent("state"))
-        return st.state if st else None
+        """The unit's state for the card: of the entity the user picked, else in Roost's words (a Quatt's CIC gives a
+        number, pump_state translates it; a Weheat's is its own state)."""
+        if self.card_ent.get("state"):
+            st = self.h.read.state(self.card_ent["state"])
+            return st.state if st else None
+        return self.h.pump_state()
 
     def login_refused(self, t: float) -> None:
         self.cs = ccard.login_refused(self.cs, t)

@@ -3,7 +3,9 @@
 Per hour, each value from the best source that has it:
 - heat and electricity for space heating: the Weheat logs (imported) — the unit's own meters, no gaps when Home
   Assistant was off — else Home Assistant's long-term statistics of the Weheat energy sensors;
-- seconds per state (heating / hot water / legionella / defrost / manual): the Weheat logs;
+- seconds per state (heating / hot water / legionella / defrost / manual): the Weheat logs; for a Quatt the seconds of
+  heating Roost counted itself from the CIC's state (heating_s_live), else estimated from the statistics
+  (quatt.hours_from_stats, which also gives a Quatt's heat and electricity per hour);
 - room temperature: the room sensor chosen in Roost (HA statistics), else the thermostat's reading in the Weheat logs,
   else the thermostat's reading in HA;
 - the heat pump's outdoor reading: Weheat logs, else HA statistics;
@@ -91,8 +93,8 @@ HYBRID_HOURS = 3           # ... in this many hours of the year: a hybrid heat p
 
 
 def boiler_hours(hours: dict[int, dict]) -> int:
-    """Hours in which the unit asked for a gas boiler (Weheat's hourly logs, controlBridgeStatusGasBoiler). The flag is
-    a request: a unit without a boiler sets it now and then too."""
+    """Hours in which the unit asked for a gas boiler (Weheat's hourly logs, controlBridgeStatusGasBoiler; the flag is
+    a request: a unit without a boiler sets it now and then too), or a Quatt's boiler gave heat."""
     return sum(1 for v in hours.values() if (v.get("boiler_s") or 0) >= BOILER_MIN_S)
 
 
@@ -149,12 +151,12 @@ def weheat_hours(logs: list[dict], energy: list[dict]) -> dict[int, dict]:
     return out
 
 
-def build_rows(weheat: dict[int, dict], ha: dict[int, dict], weather: dict[int, tuple]) -> list[HourRow]:
-    """ha: {hour ts: {"room", "thermostat_room", "sp", "q", "e", "dhw_e", "sensor_out"}} from long-term statistics.
-    weather: {hour ts: (t_out, radiation kW/m², wind m/s)}."""
+def build_rows(pump: dict[int, dict], ha: dict[int, dict], weather: dict[int, tuple]) -> list[HourRow]:
+    """pump: the unit's hours (weheat_hours, or quatt.hours_from_stats). ha: {hour ts: {"room", "thermostat_room", "sp",
+    "q", "e", "dhw_e", "sensor_out"}} from long-term statistics. weather: {hour ts: (t_out, radiation kW/m², wind m/s)}."""
     rows: list[HourRow] = []
-    for t in sorted(set(weheat) | set(ha)):
-        w, h = weheat.get(t, {}), ha.get(t, {})
+    for t in sorted(set(pump) | set(ha)):
+        w, h = pump.get(t, {}), ha.get(t, {})
         wx = weather.get(t)
         if wx is None or wx[0] is None:
             continue
@@ -177,7 +179,7 @@ def build_rows(weheat: dict[int, dict], ha: dict[int, dict], weather: dict[int, 
         dhw_s = w.get("dhw_s", 3600.0 if dhw_e > 0.05 else 0.0)
         rows.append(HourRow(ts=t, T=room, T_out=wx[0], Q=q, rad=max(0.0, wx[1] or 0.0), wind=wx[2] if wx[2] is not None else WIND_REF,
                             E=e, T_out_sensor=w.get("sensor_out") if w.get("sensor_out") is not None else h.get("sensor_out"),
-                            dhw_s=dhw_s, heating_s=w.get("heating_s", 0.0),           # seconds only known from the Weheat logs
+                            dhw_s=dhw_s, heating_s=w.get("heating_s_live", w.get("heating_s", 0.0)),   # Weheat's logs, or counted (Quatt)
                             sp=w.get("sp") if w.get("sp") is not None else h.get("sp"),
                             T_th=th, room_sensor=sensor, Ei=h.get("ei"), Qd=qd, rh=weather_rh(wx)))
     return rows

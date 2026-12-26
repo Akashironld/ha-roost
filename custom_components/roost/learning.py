@@ -165,7 +165,8 @@ async def async_rows(mgr: "RoostManager") -> tuple[list, dict]:
         per: dict[int, list[float]] = defaultdict(list)
         for t, kwh in house.items():
             if t >= end.timestamp() - 21 * 86400:
-                hp_kwh = ha[t].get("e", 0.0) + ha[t].get("dhw_e", 0.0) + ha[t].get("ei", 0.0)
+                hp = mgr.weheat.hours.get(t, {})      # a Quatt has no energy meter: its hours from the statistics
+                hp_kwh = ha[t].get("e", hp.get("e", 0.0)) + ha[t].get("dhw_e", hp.get("dhw_e", 0.0)) + ha[t].get("ei", 0.0)
                 per[dt_util.as_local(datetime.fromtimestamp(t, tz=timezone.utc)).hour].append(max(0.0, kwh - hp_kwh))
         if len(per) == 24 and all(len(x) >= 3 for x in per.values()):
             extra["load_profile"] = [round(sorted(per[h])[len(per[h]) // 2], 3) for h in range(24)]

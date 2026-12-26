@@ -6,6 +6,14 @@
     "step": {
       "user": {
         "title": "Roost",
+        "description": "Roost plant das Thermostat deiner Wärmepumpe 24 Stunden im Voraus nach Preis, Wetter und der Wärme, die dein Haus speichert. Welche Wärmepumpe hast du? Roost liest sie über die Home-Assistant-Integration dieses Herstellers.",
+        "menu_options": {
+          "weheat": "Weheat (die Weheat-Integration; Roost meldet sich für den Verlauf bei Weheat an)",
+          "quatt": "Quatt (die Quatt-Integration; der Verlauf kommt aus den Statistiken von Home Assistant)"
+        }
+      },
+      "weheat": {
+        "title": "Roost",
         "description": "Roost plant das Thermostat deiner Weheat-Wärmepumpe 24 Stunden im Voraus nach Preis, Wetter und der Wärme, die dein Haus speichert. Es startet im Mitlesemodus: Es zeigt nur, was es tun würde. Gefundene Entitäten sind schon eingetragen; prüfe sie. Nach diesem Bildschirm meldest du dich mit deinem Weheat-Konto an.",
         "data": {
           "name": "Name",
@@ -17,6 +25,21 @@
           "heat_pump": "Das Gerät der offiziellen Weheat-Integration. Seine Sensoren werden automatisch gefunden.",
           "thermostat": "Roost ändert nur die Zieltemperatur dieses Thermostats, so wie du es tun würdest. Die Wärmepumpe muss dem Thermostat folgen (nicht ihrer eigenen Heizkurve).",
           "import_weheat_history": "Nur lesend, mit Roosts eigener Weheat-Anmeldung (nach diesem Bildschirm öffnet sich die Anmeldeseite von Weheat): ein Jahr Stundenprotokolle (Wärme, Strom, Zustände), damit Roost dein Haus und deine Wärmepumpe vom ersten Tag an kennt. Alle halbe Stunde kommt ein Monat dazu, im Hintergrund."
+        }
+      },
+      "quatt": {
+        "title": "Roost",
+        "description": "Roost plant das Thermostat deiner Quatt-Wärmepumpe 24 Stunden im Voraus nach Preis, Wetter und der Wärme, die dein Haus speichert. Es startet im Mitlesemodus: Es zeigt nur, was es tun würde. Gefundene Entitäten sind schon eingetragen; prüfe sie. Keine Anmeldung nötig: Roost liest die Sensoren der Quatt-Integration.",
+        "data": {
+          "name": "Name",
+          "heat_pump": "Quatt CIC",
+          "thermostat": "Thermostat, das die Wärmepumpe steuert",
+          "import_weheat_history": "Verlauf der Wärmepumpe jetzt importieren"
+        },
+        "data_description": {
+          "heat_pump": "Ein Gerät der Quatt-Integration (home-assistant-quatt), zum Beispiel der CIC. Seine Sensoren werden automatisch gefunden.",
+          "thermostat": "Roost ändert nur die Solltemperatur dieses Thermostats, so wie du es tun würdest. Es muss per OpenTherm am Quatt CIC angeschlossen sein.",
+          "import_weheat_history": "Aus den Langzeitstatistiken von Home Assistant zu den Quatt-Sensoren (Wärme, Strom, Temperaturen): bis zu einem Jahr an Stunden, damit Roost dein Haus und deine Wärmepumpe vom ersten Tag an kennt. Dauert Sekunden; nichts verlässt Home Assistant."
         }
       },
       "house": {
@@ -236,6 +259,7 @@
     },
     "error": {
       "not_weheat": "Dieses Gerät hat keine Sensoren einer Weheat-Wärmepumpe.",
+      "not_quatt": "Dieses Gerät hat keine Sensoren einer Quatt-Wärmepumpe (Zustand des CIC, Wärmeleistung und Leistungsaufnahme).",
       "comfort_below_min": "Die Komforttemperatur muss mindestens das Tagesminimum sein.",
       "store_below_comfort": "Wärmespeichern muss mindestens die Komforttemperatur erlauben.",
       "day_order": "Die Komfortzeiten enden, bevor sie beginnen.",
@@ -578,6 +602,7 @@
     },
     "error": {
       "not_weheat": "Dieses Gerät hat keine Sensoren einer Weheat-Wärmepumpe.",
+      "not_quatt": "Dieses Gerät hat keine Sensoren einer Quatt-Wärmepumpe (Zustand des CIC, Wärmeleistung und Leistungsaufnahme).",
       "comfort_below_min": "Die Komforttemperatur muss mindestens das Tagesminimum sein.",
       "store_below_comfort": "Wärmespeichern muss mindestens die Komforttemperatur erlauben.",
       "day_order": "Die Komfortzeiten enden, bevor sie beginnen.",
@@ -624,18 +649,18 @@
         "name": "Wärmepumpenmodell"
       },
       "weheat_import": {
-        "name": "Weheat-Import",
+        "name": "Verlaufsimport",
         "state": {
           "not_yet": "Noch nicht",
           "importing": "Importiert",
           "done": "Fertig",
           "waiting": "Wartet auf die Weheat-Anmeldung",
           "failed": "Fehlgeschlagen",
-          "no_heat_pump": "Keine Weheat-Wärmepumpe gefunden"
+          "no_heat_pump": "Keine Wärmepumpe gefunden"
         }
       },
       "import_progress": {
-        "name": "Fortschritt des Weheat-Imports"
+        "name": "Fortschritt des Verlaufsimports"
       },
       "plan_accuracy": {
         "name": "Planfehler (6 h voraus)"
@@ -679,7 +704,7 @@
         "name": "Jetzt lernen"
       },
       "import_history": {
-        "name": "Verlauf von Weheat importieren"
+        "name": "Verlauf der Wärmepumpe importieren"
       },
       "warm_up": {
         "name": "2 Stunden wärmer"
@@ -808,6 +833,10 @@
       "title": "{name}: Die Wärmepumpe folgt dem Thermostat nicht",
       "description": "Die Wärmepumpe heizt seit über 45 Minuten, während das Thermostat keine Wärme anfordert. Sie läuft wahrscheinlich nach ihrer eigenen Heizkurve. Stelle sie so ein, dass sie dem Thermostat folgt (in der Weheat-App), sonst kann Roost sie nicht steuern."
     },
+    "not_following_quatt": {
+      "title": "{name}: Die Wärmepumpe folgt dem Thermostat nicht",
+      "description": "Die Wärmepumpe heizt seit über 45 Minuten, während das Thermostat keine Wärme anfordert. Prüfe, ob das Thermostat per OpenTherm am Quatt CIC hängt und ob nichts anderes (etwa ein Boost) die Wärmepumpe laufen lässt; sonst kann Roost sie nicht steuern."
+    },
     "room_missing": {
       "title": "{name}: keine Raumtemperatur",
       "description": "Weder der Raumsensor noch das Thermostat hat seit 30 Minuten eine Raumtemperatur gemeldet. Ohne sie plant Roost nicht."
@@ -815,6 +844,10 @@
     "weheat_missing": {
       "title": "{name}: Weheat-Wärmepumpe nicht gefunden",
       "description": "Die Sensoren der Weheat-Wärmepumpe sind nicht verfügbar. Prüfe, ob die Weheat-Integration funktioniert."
+    },
+    "quatt_missing": {
+      "title": "{name}: Quatt-Wärmepumpe nicht gefunden",
+      "description": "Die Sensoren der Quatt-Wärmepumpe (Zustand des CIC, Wärmeleistung und Leistungsaufnahme) sind nicht verfügbar. Prüfe, ob die Quatt-Integration funktioniert."
     },
     "thermostat_schedule": {
       "title": "{name}: Das Thermostat wird auch von einem Zeitplan geändert",
@@ -827,6 +860,10 @@
     "no_lever": {
       "title": "{name}: Der Sollwert bewegt die Wärmepumpe kaum",
       "description": "Roost hat gelernt, dass eine Änderung am Thermostat die Leistung der Wärmepumpe nur um {k} kW pro °C ändert. Die Wärmepumpe läuft wahrscheinlich nach ihrer eigenen Heizkurve, oder das Thermostat gibt den Sollwert nicht weiter. Roost plant weiter, kann so aber keine Wärme in günstigere Stunden verschieben. Prüfe, ob die Wärmepumpe dem Thermostat folgt (Weheat-App)."
+    },
+    "no_lever_quatt": {
+      "title": "{name}: Der Sollwert bewegt die Wärmepumpe kaum",
+      "description": "Roost hat gelernt, dass eine Änderung am Thermostat die Leistung der Wärmepumpe nur um {k} kW pro °C ändert. Das Thermostat gibt den Sollwert wahrscheinlich nicht per OpenTherm weiter oder begrenzt die Wassertemperatur. Roost plant weiter, kann so aber keine Wärme in günstigere Stunden verschieben. Prüfe die OpenTherm-Einstellungen des Thermostats."
     },
     "room_cold": {
       "title": "{name}: {room} bleibt zu kalt",
@@ -1083,8 +1120,8 @@
       }
     },
     "import_history": {
-      "name": "Verlauf von Weheat importieren",
-      "description": "Den Stundenverlauf der Wärmepumpe von Weheat lesen (nur lesend) und daraus lernen.",
+      "name": "Verlauf der Wärmepumpe importieren",
+      "description": "Den stündlichen Verlauf der Wärmepumpe lesen und daraus lernen: von Weheat (nur lesend) bei einer Weheat-Wärmepumpe, aus den Langzeitstatistiken von Home Assistant der Quatt-Sensoren bei einer Quatt.",
       "fields": {
         "days": {
           "name": "Tage"

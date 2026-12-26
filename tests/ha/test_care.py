@@ -235,7 +235,7 @@ def _add_weheat_entity(hass: HomeAssistant, m, domain: str, key: str, state: str
     ent = reg.async_get_or_create(domain, "weheat", f"hp-1_{key}", device_id=base.device_id, translation_key=key,
                                   suggested_object_id=f"heat_pump_{key}")
     hass.states.async_set(ent.entity_id, state, attrs or {})
-    m._resolve_weheat()
+    m._resolve_pump()
     return ent.entity_id
 
 

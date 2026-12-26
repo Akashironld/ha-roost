@@ -1,13 +1,16 @@
 """Runtime of one Roost entry: read sources, keep track of stored heat, plan, steer the thermostat, learn.
 
-Split by subject: prices (prices.py), the Weheat login and history (weheat_sync.py), the hourly log and the look back
-(hourlog.py), notices and watching for a window open (health.py); shared imports and constants in mgr_common.py."""
+Split by subject: prices (prices.py), the heat pump's side per brand (`wh`: weheat_sync.py, the Weheat integration's
+entities, the Weheat login and history; quatt_sync.py, the Quatt integration's entities and Home Assistant's statistics),
+the hourly log and the look back (hourlog.py), notices and watching for a window open (health.py); shared imports and
+constants in mgr_common.py."""
 from __future__ import annotations
 
 from . import curve, effect, prices, replan, savings, weatherfetch
 from .cardstate import Card
 from .care import Care
 from .const import (
+    CONF_BRAND,
     CONF_CONTROL,
     CONF_OT_FLOW,
     CONF_OT_START_KWH,
@@ -129,6 +132,7 @@ from .mgr_common import (  # the shared imports and constants  # noqa: F401
     window,
 )
 from .otmgr import OpenTherm
+from .quatt_sync import QuattSync
 from .reader import Reader
 from .weheat_sync import WeheatSync
 
@@ -147,7 +151,7 @@ class RoostManager:
         self._unsubs: list[Callable[[], None]] = []
         self._contexts: dict[str, float] = {}
         self.mode = "shadow"
-        self.ent: dict[str, str] = {}               # weheat role -> entity_id
+        self.ent: dict[str, str] = {}               # role -> entity_id (const.WEHEAT, or quatt.QUATT)
         self.pump_name: str | None = None
         self.house = model.HouseModel()
         self.pump = heatpump.HeatPumpModel()
@@ -156,8 +160,10 @@ class RoostManager:
         self.otc = OpenTherm(self)                  # OpenTherm steering and its state (otmgr.py, opentherm.py)
         self.held = cplan.Held()                    # the plan in force and what it was made with (core/plan.py)
         self.meters = cmeters.Meters()              # heat stored, today's electricity and cost, runs, defrosts (core/meters.py)
-        self.weheat = cweheat.Weheat()              # the unit's hours, settings, data and import from Weheat (core/weheat.py)
-        self.wh = WeheatSync(self)                  # talking to Weheat (weheat_sync.py)
+        # the unit's hours, settings, data and import (core/weheat.py; a Quatt keeps its hours and import in it too)
+        self.weheat = cweheat.Weheat()
+        # the heat pump's side, per brand: its entities, meters, history and login (weheat_sync.py, quatt_sync.py)
+        self.wh: WeheatSync | QuattSync = QuattSync(self) if self.brand == "quatt" else WeheatSync(self)
         # prices seen (retained history, never a source of unpublished future tariffs), day-ahead prices (core/prices.py)
         self.prices = cprices.Prices()
         self.reason = Reason("starting")
@@ -213,6 +219,11 @@ class RoostManager:
     @property
     def conf(self) -> dict:
         return {**DEFAULTS, **self.entry.data, **self.entry.options}
+
+    @property
+    def brand(self) -> str:
+        """Whose heat pump: weheat or quatt (none stored: weheat, set up before Roost knew Quatt)."""
+        return self.entry.data.get(CONF_BRAND) or "weheat"
 
     @property
     def hybrid(self) -> bool:
@@ -284,12 +295,14 @@ class RoostManager:
     async def async_start(self) -> None:
         data = await self._store.async_load() or {}
         hist = await self._hist_store.async_load() or {}
-        self._resolve_weheat()
+        self._resolve_pump()
         prof = heatpump.profile_for(self.pump_name)
         self.mode = data.get("mode", "shadow")
         self.house = model.HouseModel.from_dict(data.get("house"))
         if data.get("pump"):
             self.pump = heatpump.HeatPumpModel.from_dict(data.get("pump"), prof)
+            if heatpump.reset_old_pmax(self.pump, prof):
+                self.event("pmax_reset", profile=prof)     # an earlier, too high starting line: learning raises it again
         else:
             self.pump = heatpump.HeatPumpModel.for_profile(prof)
             self.pump.alpha = round(self.pump.alpha + curve.emitter_profile(self.conf)[2], 3)
@@ -319,7 +332,7 @@ class RoostManager:
         self.changes = data.get("changes") or []
         self.room_models = {k: rooms.RoomModel.from_dict(v) for k, v in (data.get("room_models") or {}).items()}
         self.events.extend(data.get("events") or [])
-        self.weheat = cweheat.Weheat.restore(data, hist, self.events)
+        self.weheat = self.wh.restore(data, hist, self.events)
         self.event("start", mode=self.mode)
         self.building = data.get("building") if self.conf.get(CONF_USE_BAG) else None
         self.curve_advice = curve.CurveAdvice.from_dict(data.get("curve"))
@@ -349,24 +362,13 @@ class RoostManager:
                 self.spawn(self.hl.async_close_day(yday), "close yesterday")
 
     async def _async_first_run(self) -> None:
-        if not self.entry.data.get("token"):
-            self.wh.ask_login("not logged in to Weheat yet")     # installed before 0.5.3, or setup without a login
+        self.wh.check_login()                              # Weheat: a login to ask for
         await self.learner.async_building()
         for eid, h0, hourly, scale in await prices.async_history(self.hass, self.conf, self.read):
             self.prices = cprices.seed(self.prices, eid, h0, hourly, scale)
-        if not self.weheat.pump:
-            await self.wh.async_pump_info()                  # whether a gas boiler is there, before the first plan
+        await self.wh.async_first_pump_info()              # whether a gas boiler is there, before the first plan
         await self._async_tick(None, force_plan=True)
-        if not self.weheat.import_info.get("done") and self.weheat.import_info.get("oldest"):
-            # an import in months was cut off by a restart: carry on with the older months
-            self.spawn(self.wh.async_import(WEHEAT_IMPORT_DAYS), "weheat import (resumed)")
-        elif self.weheat.import_info.get("done") and self.weheat.import_info.get("fields", 1) < WEHEAT_FIELDS:
-            # imported by an older version: read the hourly logs again for the newer fields (setpoint, flow
-            # temperature); the energy per hour is there already
-            self.spawn(self.wh.async_import(WEHEAT_IMPORT_DAYS, logs_only=True), "weheat import (new fields)")
-        elif self.conf.get(CONF_IMPORT_ON_SETUP) and not self.weheat.import_info.get("done"):
-            self.spawn(self.wh.async_import(WEHEAT_IMPORT_DAYS), "weheat import")
-        elif self.house.source != "learned":
+        if not self.wh.start_import() and self.house.source != "learned":
             self.spawn(self.learner.async_learn(), "first learning")
 
     def spawn(self, coro, name: str, background: bool = True) -> asyncio.Task:
@@ -421,7 +423,7 @@ class RoostManager:
             "pv_k": self.pv_k, "load_profile": self.load_profile, **self._prices_stored(),
             "check": self.check, "ready_muted": self.ready_muted, "changes": [c for c in self.changes if c["ts"] > time.time() - 30 * 86400],
             "building": self.building,
-            "curve": self.curve_advice.as_dict() if self.curve_advice else None, **self.weheat.stored(),
+            "curve": self.curve_advice.as_dict() if self.curve_advice else None, **self.wh.stored(),
             "room_models": {k: v.as_dict() for k, v in self.room_models.items() if any(r.id == k for r in self.rooms)},
             "events": list(self.events), **self.card.stored()})
 
@@ -433,7 +435,7 @@ class RoostManager:
         cut = time.time() - HISTORY_KEEP_DAYS * 86400      # thirteen months: learning uses a year
         self.weheat = cweheat.prune(self.weheat, cut)
         self.weather = cweather.prune_history(self.weather, cut)
-        await self._hist_store.async_save({**self.weheat.stored_history(),
+        await self._hist_store.async_save({**self.wh.stored_history(),
                                            **self.weather.stored(),
                                            "ot_obs": self.otc.obs, "ot_stops": self.otc.stops})
 
@@ -456,16 +458,10 @@ class RoostManager:
         await self.async_save()
         await self._async_tick(None, force_plan=True)
 
-    # ------------------------------------------------------------ Weheat entities
-    def _resolve_weheat(self) -> None:
-        reg = er.async_get(self.hass)
-        dev_id = self.conf.get(CONF_HEAT_PUMP)
-        from homeassistant.helpers import device_registry as dr
-        dev = dr.async_get(self.hass).async_get(dev_id) if dev_id else None
-        # a child device (a sub-device of a device) has no model of its own: getattr gives what DeviceEntry would
-        self.pump_name = getattr(dev, "model", None) or dev.name if dev else None
-        by_key = {e.translation_key: e.entity_id for e in er.async_entries_for_device(reg, dev_id, include_disabled_entities=False)} if dev_id else {}
-        self.ent = {role: by_key[key] for role, key in WEHEAT.items() if key in by_key}
+    # ------------------------------------------------------------ the heat pump's entities
+    def _resolve_pump(self) -> None:
+        """The heat pump's entities by role (self.ent) and its name, as its brand's integration made them."""
+        self.ent, self.pump_name = self.wh.resolve()
         self.card.apply_pump_entities()
 
     # ------------------------------------------------------------ reading
@@ -507,8 +503,8 @@ class RoostManager:
         return self.read.sys_to_c(_f(st.attributes.get("current_temperature"))) if st else None
 
     def pump_state(self) -> str | None:
-        st = self.read.state(self.ent.get("state"))
-        return st.state if st else None
+        """What the unit does, in Roost's words (heating, defrosting, ...): Weheat's own state, a Quatt's translated."""
+        return self.wh.pump_state()
 
     def _rooms_ahead(self, hours: list[planner.HourIn]) -> tuple[list[dict], list[dict]]:
         """The extra rooms for the planner and for the card (core/plan.rooms_ahead), with their temperature now."""
@@ -555,7 +551,7 @@ class RoostManager:
         # no plan: the published price of this hour; none known: counted as energy without a price, not as free
         price = h.p_grid if h is not None else self.prices.tariff_now
         indoor = self.read.num(self.ent.get("elec_indoor")) if self.ent.get("elec_indoor") else None
-        parts = [self.read.num(self.ent.get(k)) for k in ("elec", "elec_defrost") if self.ent.get(k)]
+        parts = self.wh.elec_parts(now.timestamp())       # the unit's meter readings (Quatt: its power counted up)
         c = cmeters.count_cost(self.meters, dt_util.as_local(now).date().isoformat(), parts, indoor, price)
         if c.closed_day is not None:
             self.spawn(self.hl.async_close_day(c.closed_day), "close the day", background=False)
@@ -597,13 +593,14 @@ class RoostManager:
         t = now.timestamp()
         try:
             if not self.ent:
-                self._resolve_weheat()
+                self._resolve_pump()
             await self._async_weather()
             if self.conf.get(CONF_PRICE_MODE) == "epex" or self.prices.need_epex:
                 await self._async_epex(now)
             self.notices.watch_window(t)
             self._track_storage(t)
             self.hl.track(t)
+            self.wh.track(t)                            # what the brand counts itself (Quatt: seconds per state)
             if not self.ot:
                 self.care.watch_thermostat(t)
             self._count_cost(now)

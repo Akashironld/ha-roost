@@ -1,4 +1,4 @@
-"""Config flow by subject: heat pump and thermostat, the house, the price, solar and battery, comfort (with the\nregulation folded away), extra rooms as subentries. Likely entities are filled in (detect.py)."""
+"""Config flow by subject: whose heat pump (Weheat or Quatt), heat pump and thermostat, the house, the price, solar and battery, comfort (with the\nregulation folded away), extra rooms as subentries. Likely entities are filled in (detect.py)."""
 from __future__ import annotations
 
 import logging
@@ -19,18 +19,21 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.config_entry_oauth2_flow import AbstractOAuth2FlowHandler
 
-from . import check, comfort, curve, detect, epex, schedule
+from . import check, comfort, curve, detect, epex, quatt, schedule
 from .const import (
+    BRANDS,
     CONF_AUTH_FROM,
     CONF_BASELINE_NIGHT,
     CONF_BATTERY_KWH,
     CONF_BATTERY_POWER,
     CONF_BATTERY_SOC,
+    CONF_BRAND,
     CONF_COMFORT,
     CONF_CONTROL,
     CONF_DAY_FROM,
@@ -156,6 +159,7 @@ async def _sees_pump(hass: HomeAssistant, token: str, pump: str | None) -> bool 
 
 
 LOGIN_KEYS = ("token", "auth_implementation", CONF_WEHEAT_AUTH, CONF_AUTH_FROM)
+DATA_KEYS = (*LOGIN_KEYS, CONF_BRAND)       # stay in the entry's data only: the login, and whose heat pump it is
 UNCHANGED = "="                 # in the menu's _saved: that part was sent as shown, nothing stored
 
 
@@ -173,11 +177,11 @@ ADVANCED = "advanced"
 ADVANCED_KEYS = [CONF_DAY_MIN, CONF_SP_MIN, CONF_MAX_ABOVE, CONF_MIN_INTERVAL, CONF_PAUSE_HOURS, CONF_BASELINE_NIGHT, CONF_WEATHER_SOURCE, CONF_WEATHER]
 
 
-def start_schema() -> vol.Schema:
-    """First step: which heat pump and which thermostat."""
+def start_schema(brand: str = "weheat") -> vol.Schema:
+    """After the brand: which heat pump (a device of that brand's integration) and which thermostat."""
     return vol.Schema({
         vol.Required(CONF_NAME, default="Roost"): selector.TextSelector(),
-        vol.Required(CONF_HEAT_PUMP): selector.DeviceSelector(selector.DeviceSelectorConfig(integration="weheat")),
+        vol.Required(CONF_HEAT_PUMP): selector.DeviceSelector(selector.DeviceSelectorConfig(integration=brand)),
         vol.Required(CONF_THERMOSTAT): _ent("climate"),
         vol.Required(CONF_IMPORT_ON_SETUP, default=True): selector.BooleanSelector(),
     })
@@ -659,6 +663,20 @@ def _check_weheat(hass: HomeAssistant, device_id: str) -> bool:
     return {WEHEAT["state"], WEHEAT["heat"], WEHEAT["elec"]} <= keys
 
 
+def _check_quatt(hass: HomeAssistant, device_id: str) -> bool:
+    """The device belongs to a Quatt integration entry that has the CIC's state, heat and electricity."""
+    dev = dr.async_get(hass).async_get(device_id)
+    if dev is None:
+        return False
+    reg = er.async_get(hass)
+    found = [(e.unique_id, e.entity_id) for entry_id in quatt.device_entry_ids(dev)
+             for e in er.async_entries_for_config_entry(reg, entry_id) if e.platform == "quatt"]
+    return quatt.is_quatt(quatt.resolve(found))
+
+
+CHECKS = {"weheat": _check_weheat, "quatt": _check_quatt}
+
+
 def _check_price(d: dict) -> dict[str, str]:
     return {CONF_IMPORT_PRICE: "price_needed"} if d.get(CONF_PRICE_MODE, "sensor") == "sensor" and not d.get(CONF_IMPORT_PRICE) else {}
 
@@ -762,6 +780,9 @@ ETA_TEXT = {
            "heating_season": "when the heating season starts: too little heating now to check the plan.",
            "check": "maybe at the next self-check, {time}. Until it predicts well enough it learns every night.",
            "importing": "Weheat import: {done} of {total} months, done around {time}.",
+           "following_quatt": "not yet: the heat pump heats while the thermostat asks for no heat (is the thermostat on the Quatt CIC over OpenTherm?).",
+           "import_quatt": "around {time}, after the import from the statistics and the learning that follows, if the self-check then passes.",
+           "importing_quatt": "Import from the statistics: {done} of {total} months, done around {time}.",
            "basis_week": "the last week",
            "unchanged": "↩️ Nothing changed: {part}", "saved": "✅ Saved: {part}", "parts": {"mode": "Mode", "opentherm": "Steering", "house": "The house", "price": "Electricity price",
                                                 "solar": "Solar and home battery", "comfort": "Comfort", "notify": "Notifications"},
@@ -774,6 +795,9 @@ ETA_TEXT = {
            "heating_season": "als het stookseizoen begint: nu wordt te weinig gestookt om het plan te controleren.",
            "check": "mogelijk bij de volgende zelfcontrole, {time}. Tot hij goed genoeg voorspelt leert hij elke nacht bij.",
            "importing": "Weheat-import: {done} van {total} maanden, klaar rond {time}.",
+           "following_quatt": "nog niet: de warmtepomp verwarmt terwijl de thermostaat geen warmte vraagt (zit de thermostaat via OpenTherm op de Quatt CIC?).",
+           "import_quatt": "rond {time}, na de import uit de statistieken en het leren daarna, als de zelfcontrole dan slaagt.",
+           "importing_quatt": "Import uit de statistieken: {done} van {total} maanden, klaar rond {time}.",
            "basis_week": "de afgelopen week",
            "unchanged": "↩️ Niets gewijzigd: {part}", "saved": "✅ Opgeslagen: {part}", "parts": {"mode": "Modus", "opentherm": "Sturing", "house": "Huis en thermostaat", "price": "Stroomprijs",
                                                     "solar": "Zon en thuisaccu", "comfort": "Comfort", "notify": "Meldingen"},
@@ -786,6 +810,9 @@ ETA_TEXT = {
            "heating_season": "wenn die Heizsaison beginnt: jetzt wird zu wenig geheizt, um den Plan zu prüfen.",
            "check": "vielleicht bei der nächsten Selbstprüfung, {time}. Bis es gut genug vorhersagt, lernt es jede Nacht.",
            "importing": "Weheat-Import: {done} von {total} Monaten, fertig gegen {time}.",
+           "following_quatt": "noch nicht: die Wärmepumpe heizt, während das Thermostat keine Wärme anfordert (hängt das Thermostat per OpenTherm am Quatt CIC?).",
+           "import_quatt": "gegen {time}, nach dem Import aus den Statistiken und dem Lernen danach, wenn die Selbstprüfung dann besteht.",
+           "importing_quatt": "Import aus den Statistiken: {done} von {total} Monaten, fertig gegen {time}.",
            "basis_week": "der letzten Woche",
            "unchanged": "↩️ Nichts geändert: {part}", "saved": "✅ Gespeichert: {part}", "parts": {"mode": "Modus", "opentherm": "Steuerung", "house": "Haus und Thermostat", "price": "Strompreis",
                                                     "solar": "Solar und Heimspeicher", "comfort": "Komfort", "notify": "Benachrichtigungen"},
@@ -798,6 +825,9 @@ ETA_TEXT = {
            "heating_season": "au début de la saison de chauffe : trop peu de chauffe maintenant pour vérifier le plan.",
            "check": "peut-être au prochain auto-contrôle, {time}. Tant qu'il ne prévoit pas assez bien, il apprend chaque nuit.",
            "importing": "Import Weheat : {done} sur {total} mois, terminé vers {time}.",
+           "following_quatt": "pas encore : la pompe à chaleur chauffe alors que le thermostat ne demande pas de chaleur (le thermostat est-il relié au CIC Quatt en OpenTherm ?).",
+           "import_quatt": "vers {time}, après l'import des statistiques et l'apprentissage qui suit, si l'auto-contrôle réussit alors.",
+           "importing_quatt": "Import des statistiques : {done} sur {total} mois, terminé vers {time}.",
            "basis_week": "la dernière semaine",
            "unchanged": "↩️ Rien de modifié : {part}", "saved": "✅ Enregistré : {part}", "parts": {"mode": "Mode", "opentherm": "Pilotage", "house": "La maison et le thermostat", "price": "Prix de l'électricité",
                                                      "solar": "Solaire et batterie domestique", "comfort": "Confort", "notify": "Notifications"},
@@ -817,11 +847,13 @@ def _eta_text(hass: HomeAssistant, mgr) -> str:
     t = _texts(hass)
     if mgr is None:
         return "—"
+    def say(key: str) -> str:               # the brand's own wording where it has one (following_quatt, ...)
+        return t.get(f"{key}_{mgr.brand}", t[key])
     code, when = mgr.notices.ready_eta()
-    text = t[code] if when is None else t[code].format(time=_when(t, when))
+    text = say(code) if when is None else say(code).format(time=_when(t, when))
     if mgr.wh.importing:
         done, total, end = mgr.wh.import_progress()
-        text += "\n" + t["importing"].format(done=done, total=total, time=_when(t, end) if end else "—")
+        text += "\n" + say("importing").format(done=done, total=total, time=_when(t, end) if end else "—")
     return text
 
 
@@ -850,9 +882,10 @@ class RoomSubentryFlow(ConfigSubentryFlow):
 
 
 class RoostConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
-    """Setup in steps by subject: heat pump and thermostat, the house, the price, solar and battery, comfort.
-    After the first screen Weheat's login page: Roost keeps its own Weheat login (read-only history), through the app
-    registration the Weheat integration already has. Reauth when it is missing or expired."""
+    """Setup in steps by subject: whose heat pump, heat pump and thermostat, the house, the price, solar and battery,
+    comfort. A Weheat heat pump: after the heat pump Weheat's login page, Roost keeps its own Weheat login (read-only
+    history) through the app registration the Weheat integration already has; reauth when it is missing or expired.
+    A Quatt heat pump: no login, Roost reads the Quatt integration's entities and Home Assistant's statistics."""
 
     DOMAIN = DOMAIN
     VERSION = 1
@@ -924,32 +957,45 @@ class RoostConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
         return at_login
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """First: whose heat pump (each brand has its own integration in Home Assistant)."""
+        return self.async_show_menu(step_id="user", menu_options=BRANDS)
+
+    async def async_step_weheat(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._async_step_pump("weheat", user_input)
+
+    async def async_step_quatt(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._async_step_pump("quatt", user_input)
+
+    async def _async_step_pump(self, brand: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        """Which heat pump and which thermostat (the step is named after the brand: its own texts)."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            if not _check_weheat(self.hass, user_input[CONF_HEAT_PUMP]):
-                errors[CONF_HEAT_PUMP] = "not_weheat"
+            if not CHECKS[brand](self.hass, user_input[CONF_HEAT_PUMP]):
+                errors[CONF_HEAT_PUMP] = f"not_{brand}"
             else:
                 lost_at_login = self._drop_lost_attempts(user_input[CONF_HEAT_PUMP])
                 await self.async_set_unique_id(user_input[CONF_HEAT_PUMP])
                 self._abort_if_unique_id_configured()
-                self._data.update(_clean(user_input))
-                if not lost_at_login and await weheat_implementation(self.hass) is not None:
+                self._data.update({CONF_BRAND: brand, **_clean(user_input)})
+                if brand == "weheat" and not lost_at_login and await weheat_implementation(self.hass) is not None:
                     return await self._async_login()
-                return await self.async_step_house()        # no app registration, or the login page lost the setup: later (reauth)
-        return self._form("user", start_schema(), _suggest(self.hass, user_input or {}, {CONF_THERMOSTAT: detect.thermostat(self.hass)}), errors)
+                # a Quatt (no login), or no app registration, or the login page lost the setup: later (reauth)
+                return await self.async_step_house()
+        return self._form(brand, start_schema(brand), _suggest(self.hass, user_input or {}, {CONF_THERMOSTAT: detect.thermostat(self.hass)}), errors)
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Another heat pump or thermostat, without removing Roost (what it learned stays: the house is the same)."""
         entry = self._get_reconfigure_entry()
+        brand = entry.data.get(CONF_BRAND) or "weheat"      # the same brand: another one is a new Roost
         errors: dict[str, str] = {}
         schema = vol.Schema({
-            vol.Required(CONF_HEAT_PUMP): selector.DeviceSelector(selector.DeviceSelectorConfig(integration="weheat")),
+            vol.Required(CONF_HEAT_PUMP): selector.DeviceSelector(selector.DeviceSelectorConfig(integration=brand)),
             vol.Optional(CONF_THERMOSTAT): _ent("climate"),
         })
         if user_input is not None:
             pump = user_input[CONF_HEAT_PUMP]
-            if not _check_weheat(self.hass, pump):
-                errors[CONF_HEAT_PUMP] = "not_weheat"
+            if not CHECKS[brand](self.hass, pump):
+                errors[CONF_HEAT_PUMP] = f"not_{brand}"
             elif any(e.unique_id == pump and e.entry_id != entry.entry_id for e in self._async_current_entries()):
                 return self.async_abort(reason="already_configured")
             else:
@@ -1053,7 +1099,7 @@ class RoostOptionsFlow(OptionsFlow):
     def opts(self) -> dict[str, Any]:
         if self._opts is None:
             self._opts = {k: v for k, v in {**DEFAULTS, **self.config_entry.data, **self.config_entry.options}.items()
-                          if k not in LOGIN_KEYS}      # the Weheat login stays in the entry's data only
+                          if k not in DATA_KEYS}       # the Weheat login and the brand stay in the entry's data only
             o = self._opts
             o.setdefault(CONF_HAS_SOLAR, bool(o.get(CONF_PV_POWER) or o.get(CONF_PV_FORECAST) or o.get(CONF_GRID_POWER)))
             o.setdefault(CONF_HAS_BATTERY, bool(o.get(CONF_BATTERY_SOC)))
@@ -1076,7 +1122,7 @@ class RoostOptionsFlow(OptionsFlow):
         step = cur.get("step_id", "")
         part = part or step
         # a field left empty is gone: also from what the setup stored, which the options are laid over (#3)
-        data = {k: v for k, v in self.config_entry.data.items() if k in LOGIN_KEYS or k in self.opts}
+        data = {k: v for k, v in self.config_entry.data.items() if k in DATA_KEYS or k in self.opts}
         changed = self.hass.config_entries.async_update_entry(self.config_entry, data=data, options=dict(self.opts))
         # sent as shown: nothing stored, Roost not reloaded — the way back to the menu (forms have no back button)
         self._saved = part if changed else f"{UNCHANGED}{part}"

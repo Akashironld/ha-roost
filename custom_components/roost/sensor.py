@@ -445,7 +445,8 @@ IMPORT_STATES = ["not_yet", "importing", "done", "waiting", "failed", "no_heat_p
 
 class ImportSensor(RoostEntity, SensorEntity):
     _attr_entity_registry_visible_default = False      # for the card and the diagnostics; hidden in lists
-    """Status of the Weheat history import (translated states; the details in the attributes)."""
+    """Status of the import of the heat pump's history (translated states; the details in the attributes). The key
+    keeps its Weheat name: it is the entity's unique_id."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = SensorDeviceClass.ENUM
@@ -466,7 +467,7 @@ class ImportSensor(RoostEntity, SensorEntity):
             return "waiting"
         if status.startswith("failed"):
             return "failed"
-        if status.startswith("no Weheat"):
+        if status.startswith(("no Weheat", "no Quatt")):
             return "no_heat_pump"
         return "not_yet"
 
@@ -479,7 +480,7 @@ class ImportSensor(RoostEntity, SensorEntity):
 
 class ImportProgressSensor(RoostEntity, SensorEntity):
     _attr_entity_registry_visible_default = False      # for the card and the diagnostics; hidden in lists
-    """How far the Weheat import is (% of the months; the expected end in the attributes)."""
+    """How far the import of the heat pump's history is (% of the months; the expected end in the attributes)."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_native_unit_of_measurement = "%"
@@ -502,7 +503,8 @@ class ImportProgressSensor(RoostEntity, SensorEntity):
 
 class HeatingCurveSensor(RoostEntity, SensorEntity):
     """The heating curve the house needs (issue #1 follow-up): the flow temperature at 0 °C outside as the state, the
-    five points of the Weheat app beside the curve the unit has now (when Weheat gives it) as attributes."""
+    five points of the Weheat app beside the curve the unit has now (when Weheat gives it) as attributes; for a Quatt
+    five points from -10 to 10 °C (it has no curve of its own: the advice is for the thermostat's water temperature)."""
 
     _attr_device_class = SensorDeviceClass.TEMPERATURE
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
@@ -522,7 +524,8 @@ class HeatingCurveSensor(RoostEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         a, w = self.mgr.curve_advice, self.mgr.weheat.settings or {}
-        out = {"control": w.get("control"), "current": w.get("curve"), "settings_at": w.get("at")}
+        # brand: the card words the advice per brand (a Quatt has no heating curve of its own to set)
+        out = {"control": w.get("control"), "current": w.get("curve"), "settings_at": w.get("at"), "brand": self.mgr.brand}
         if a:
             # "room": the comfort now, not the one the curve was worked out at (nightly): the OpenTherm box takes it
             # as its room setpoint and passes it on (ID 16), so the heat pump's app showed 20 a day after 21 was set

@@ -9,6 +9,8 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.roost import savings
 
+from .conftest import local_noon
+
 
 @pytest.fixture(autouse=True)
 def mutable_test_configuration(entry, monkeypatch):
@@ -20,7 +22,7 @@ def mutable_test_configuration(entry, monkeypatch):
 async def test_a_restart_within_the_hour_goes_on_counting(hass, entry):
     """R18: the hour in progress is saved; back in the same hour, Roost counts on from it and from the meter reading."""
     m = entry.runtime_data
-    t = dt_util.utcnow().timestamp()
+    t = local_noon().timestamp() + 600            # well within the hour: t + 60 too
     hour = int(t // 3600 * 3600)
     m.acc = replace(m.acc, hour=hour, elec=0.6, cost=0.18, heat=2.0, dhw=1200.0, obs=1500.0)
     m.meters = replace(m.meters, last_elec=1801.4)

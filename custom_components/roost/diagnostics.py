@@ -18,6 +18,8 @@ from homeassistant.loader import async_get_integration
 from . import RoostConfigEntry, recent_log
 from .const import WEHEAT
 from .manager import HOUR_LOG_KEPT, PLAN_LOG_KEPT
+from .quatt import QUATT
+from .quatt_sync import QuattSync
 
 REDACT = {"lat", "lon", "latitude", "longitude", "access_token", "refresh_token", "token"}
 # the location inside text as well: a weather URL in an error, a log line ("latitude=52.1&longitude=5.1")
@@ -67,9 +69,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: RoostCo
     entity_ids = sorted({v for k, v in conf.items() if isinstance(v, str) and "." in v and k != "name"} | set(m.ent.values())
                         | {r.sensor for r in m.rooms})
     data = {
-        "versions": {"roost": await _version(hass, "roost"), "home_assistant": HA_VERSION, "weheat": await _version(hass, "weheat")},
-        "settings": conf, "mode": m.mode, "heat_pump": m.pump_name, "weheat_entities": m.ent,
-        "weheat_roles_missing": sorted(set(WEHEAT) - set(m.ent)),
+        "versions": {"roost": await _version(hass, "roost"), "home_assistant": HA_VERSION, m.brand: await _version(hass, m.brand)},
+        "settings": conf, "mode": m.mode, "brand": m.brand, "heat_pump": m.pump_name, f"{m.brand}_entities": m.ent,
+        f"{m.brand}_roles_missing": sorted(set(QUATT if m.brand == "quatt" else WEHEAT) - set(m.ent)),
         "entities": [_state(hass, e) for e in entity_ids],
         "now": {"room": m.room(), "thermostat_setpoint": m.thermostat_sp(), "thermostat_reading": m.thermostat_reading(),
                 "pump_state": m.pump_state(), "storage_kwh": m.meters.storage_e, "following": m.notices.following, "sources": m.sources,
@@ -78,7 +80,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: RoostCo
         "models": {"house": m.house.as_dict(), "heat_pump": m.pump.as_dict(),
                    "rooms": {k: v.as_dict() for k, v in m.room_models.items()}, "building": m.building},
         "learning": m.learn_info, "import": m.weheat.import_info,
-        "heating_curve": m.curve_advice.as_dict() if m.curve_advice else None, "opentherm": m.otc.info() if m.ot else None, "weheat_settings": m.weheat.settings, "weheat_pump": m.weheat.pump, "hybrid": m.hybrid, "check": m.check, "ready_to_steer": m.ready, "still_missing": m.ready_missing, "ready_muted": m.ready_muted,
+        "heating_curve": m.curve_advice.as_dict() if m.curve_advice else None, "opentherm": m.otc.info() if m.ot else None,
+        **({"quatt_info": m.wh.info} if isinstance(m.wh, QuattSync) else {"weheat_settings": m.weheat.settings, "weheat_pump": m.weheat.pump}),
+        "hybrid": m.hybrid, "check": m.check, "ready_to_steer": m.ready, "still_missing": m.ready_missing, "ready_muted": m.ready_muted,
         "thermostat_writable": m.notices.thermostat_writable(), "setpoint_effect": m.effect.as_dict(), "following": m.notices.following_now(),
         "control": m.card.control_view(time.time()),
         "held": {"commit": m.held.commit.as_dict() if m.held.commit else None, "why": m.held.why, "fallback": m.held.fallback,
@@ -94,7 +98,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: RoostCo
         "rooms": [vars(r) for r in m.rooms], "changes_by_hand": m.changes[-40:],
         "suggestion": m.suggestion.as_dict() if m.suggestion else None, "issues": sorted(m.health.issues),
         "events": list(m.events), "log": list(recent_log(hass).records),
-        "weheat_hours_imported": len(m.weheat.hours), "gas_boiler_hours": m.weheat.boiler_hours, "pv_k": m.pv_k, "load_profile": m.load_profile,
+        "weheat_hours_imported": len(m.weheat.hours), "gas_boiler_hours": m.weheat.boiler_hours,
+        **({"pump_hours_counted_live": sum(1 for v in m.weheat.hours.values() if "heating_s_live" in v)} if m.brand == "quatt" else {}), "pv_k": m.pv_k, "load_profile": m.load_profile,
     }
     # the coordinates as Home Assistant has them, written out the ways a URL or message would (4+ decimals only: a
     # short number like 52.1 also occurs as a temperature or a price)

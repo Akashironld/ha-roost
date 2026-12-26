@@ -1,5 +1,6 @@
 """Fixtures: a Home Assistant with a recorder, a Weheat heat pump (device + sensors as the Weheat integration makes
-them), an OpenTherm thermostat, a price sensor, and Roost set up on them.
+them) or a Quatt Duo (devices + sensors as the Quatt integration makes them), an OpenTherm thermostat, a price sensor,
+and Roost set up on them.
 
 The dashboard card is served through Home Assistant's web server and frontend, which are not part of a test run:
 they are stood in for with mocks."""
@@ -36,12 +37,35 @@ WEHEAT_SENSORS = {   # translation_key -> (state, unit, device_class)
     "thermostat_room_temperature": ("20.6", "°C", "temperature"),
     "thermostat_water_setpoint": ("10", "°C", "temperature"),
 }
+QUATT_SENSORS = {   # (device, key) -> (state, unit, device_class), unique_id "<hub>:<device>:<key>"
+    ("cic", "qc.supervisoryControlMode"): ("0", None, None),
+    ("cic", "computedHeatPower"): ("0", "W", "power"),
+    ("cic", "computedPower"): ("0", "W", "power"),
+    ("cic", "computedPowerInput"): ("12", "W", "power"),
+    ("cic", "computedQuattCop"): ("0", "CoP", None),
+    ("heatpump_1", "hp1.powerInput"): ("6", "W", "power"),
+    ("heatpump_1", "hp1.temperatureOutside"): ("6.0", "°C", "temperature"),
+    ("heatpump_1", "hp1.temperatureWaterIn"): ("24.0", "°C", "temperature"),
+    ("heatpump_1", "hp1.temperatureWaterOut"): ("24.5", "°C", "temperature"),
+    ("heatpump_2", "hp2.powerInput"): ("6", "W", "power"),
+    ("heatpump_2", "hp2.temperatureWaterOut"): ("24.5", "°C", "temperature"),
+    ("thermostat", "thermostat.otFtControlSetpoint"): ("10", "°C", "temperature"),
+    ("thermostat", "thermostat.otFtRoomSetpoint"): ("20.5", "°C", "temperature"),
+    ("thermostat", "thermostat.otFtRoomTemperature"): ("20.6", "°C", "temperature"),
+}
+HUB = "cic-1234"
 
 
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(recorder_mock, enable_custom_integrations):
     """A recorder (it has to start before Home Assistant itself) and the integration from custom_components."""
     return
+
+
+def local_noon():
+    """Today 12:00 local time (UTC): tests that count over minutes or hours from it stay on one day, whenever they run
+    (the test time zone is US/Pacific: 'now' late in the evening there crossed midnight)."""
+    return dt_util.as_utc(dt_util.now().replace(hour=12, minute=0, second=0, microsecond=0))
 
 
 def prices(hass: HomeAssistant, base: float = 0.30) -> None:
@@ -55,14 +79,18 @@ def thermostat(hass: HomeAssistant, target: float = 20.5, room: float = 20.6) ->
     hass.states.async_set(THERMOSTAT, "heat", {"temperature": target, "current_temperature": room, "hvac_modes": ["heat", "off"]})
 
 
-@pytest.fixture
-async def weheat(hass: HomeAssistant) -> str:
-    """A Weheat heat pump device with its sensors, as the Weheat integration creates them. Returns the device id."""
+def _web(hass: HomeAssistant) -> None:
     hass.http = MagicMock()
     hass.http.async_register_static_paths = AsyncMock()
     hass.config.components.update({"http", "frontend", "lovelace"})
     hass.data[DATA_EXTRA_MODULE_URL] = set()
     hass.data[DATA_EXTRA_JS_URL_ES5] = set()
+
+
+@pytest.fixture
+async def weheat(hass: HomeAssistant) -> str:
+    """A Weheat heat pump device with its sensors, as the Weheat integration creates them. Returns the device id."""
+    _web(hass)
     wh = MockConfigEntry(domain="weheat", title="Weheat cloud", data={"token": {}})
     wh.add_to_hass(hass)
     dev = dr.async_get(hass).async_get_or_create(config_entry_id=wh.entry_id, identifiers={("weheat", "hp-1")},
@@ -80,10 +108,33 @@ async def weheat(hass: HomeAssistant) -> str:
     return dev.id
 
 
-async def setup_roost(hass: HomeAssistant, device_id: str, options: dict | None = None) -> MockConfigEntry:
+@pytest.fixture
+async def quatt(hass: HomeAssistant) -> str:
+    """A Quatt Duo with its devices and sensors, as the Quatt integration creates them. Returns the CIC's device id."""
+    _web(hass)
+    qe = MockConfigEntry(domain="quatt", title="Quatt", unique_id=HUB, data={"ip_address": "192.0.2.10"})
+    qe.add_to_hass(hass)
+    dev_reg, reg = dr.async_get(hass), er.async_get(hass)
+    devices = {d: dev_reg.async_get_or_create(config_entry_id=qe.entry_id, identifiers={("quatt", HUB if d == "cic" else f"{HUB}_{d}")},
+                                              name=d.upper() if d == "cic" else d.replace("_", " ").title(), model="—")
+               for d in ("cic", "heatpump_1", "heatpump_2", "thermostat")}
+    for (d, key), (state, unit, dc) in QUATT_SENSORS.items():
+        ent = reg.async_get_or_create("sensor", "quatt", f"{HUB}:{d}:{key}", config_entry=qe, device_id=devices[d].id,
+                                      suggested_object_id=f"{d}_{key.replace('.', '_').lower()}")
+        attrs = {"device_class": dc} if dc else {}
+        if unit:
+            attrs["unit_of_measurement"] = unit
+        hass.states.async_set(ent.entity_id, state, attrs)
+    thermostat(hass)
+    prices(hass)
+    return devices["cic"].id
+
+
+async def setup_roost(hass: HomeAssistant, device_id: str, options: dict | None = None,
+                      data: dict | None = None) -> MockConfigEntry:
     entry = MockConfigEntry(domain=DOMAIN, title="Roost", unique_id=device_id,
                             data={"heat_pump": device_id, "thermostat": THERMOSTAT, "import_price": PRICE,
-                                  "import_weheat_history": False, "weather_source": "open_meteo"},
+                                  "import_weheat_history": False, "weather_source": "open_meteo", **(data or {})},
                             options=options or {})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -100,3 +151,9 @@ async def climate_calls(hass: HomeAssistant):
 async def entry(hass: HomeAssistant, weheat: str, climate_calls) -> MockConfigEntry:
     assert await async_setup_component(hass, "websocket_api", {})
     return await setup_roost(hass, weheat)
+
+
+@pytest.fixture
+async def quatt_entry(hass: HomeAssistant, quatt: str, climate_calls) -> MockConfigEntry:
+    assert await async_setup_component(hass, "websocket_api", {})
+    return await setup_roost(hass, quatt, data={"brand": "quatt"})

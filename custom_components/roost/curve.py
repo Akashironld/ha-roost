@@ -10,8 +10,9 @@ warm the water is: too high costs efficiency, too low leaves the house cold. The
    1.1, radiators 1.3, both 1.2); measured n almost always comes out too low, so only k comes from the data: the hours
    the unit ran the whole hour on space heating.
 3. The curve: per outdoor temperature the flow that delivers the need (with the margin) at the comfort temperature,
-   as the five points of the Weheat app. The line between two points is straight while the need curves, so each point
-   is set just high enough that the line stays on or above the need. Every point gets a value (the app wants five):
+   as five points (Weheat: the five of the Weheat app; Quatt: -10 to 10 °C). The line between two points is straight
+   while the need curves, so each point is set just high enough that the line stays on or above the need. Every point
+   gets a value (the Weheat app wants five):
    where no heat is needed any more, the room temperature. Where the need is below the unit's lowest output it
    switches on and off whatever the curve says (the cycling zone), so the points there matter little. That limit is
    measured: the outdoor temperature from which most heating hours were interrupted (else from the lowest output).
@@ -50,6 +51,7 @@ def emitter_ticks(conf: dict) -> list[str]:
 
 
 WEHEAT_X = (-20.0, 9.0, 15.0, 20.0, 25.0)     # outdoor temperatures of the five points in the Weheat app
+QUATT_X = (-10.0, -5.0, 0.0, 5.0, 10.0)       # a Quatt has no curve to set (OpenTherm): five points over the heating range
 SIGNATURE_MAX_OUT = 12.0     # days warmer than this hardly heat: the line bends there (heating limit), leave them out
 MIN_DAY_HEAT_KW = 0.3        # a day with less heat than this did not really heat
 STEADY_S = 3300              # seconds of space heating in an hour to count as running the whole hour
@@ -152,7 +154,8 @@ def steady_hours(rows: list[HourRow], flows: dict[int, float]) -> list[tuple[flo
 
 def measured_by(rows: list[HourRow], flows: dict[int, float], opentherm: set[int]) -> str | None:
     """What controlled the unit in the steady hours: an OpenTherm thermostat asking a water temperature (the Weheat
-    logs have it per hour), else the unit's own heating curve. None when the logs do not tell (imported before)."""
+    logs, or the Quatt CIC's control setpoint, have it per hour), else the unit's own heating curve. None when the
+    hours do not tell (imported before)."""
     if not opentherm:
         return None
     hours = [r.ts for r in rows if _steady(r, flows.get(r.ts))]
@@ -197,7 +200,7 @@ def _up(v: float) -> float:
 
 def advise(rows: list[HourRow], flows: dict[int, float], emitter: str | float, room: float, q_min: float = 0.0,
            xs: tuple[float, ...] = WEHEAT_X, opentherm: set[int] | None = None) -> CurveAdvice | None:
-    """rows: the learning history; flows: {hour ts: mean flow temperature (°C)} from the Weheat logs; emitter: floor,
+    """rows: the learning history; flows: {hour ts: mean flow temperature (°C)} from the unit's hours; emitter: floor,
     radiators or both; room: the comfort temperature; q_min: the unit's lowest steady output (kW, 0: unknown)."""
     sig = signature(rows)
     steady = steady_hours(rows, flows)
@@ -258,11 +261,12 @@ def advise(rows: list[HourRow], flows: dict[int, float], emitter: str | float, r
                        cold_hour=round(min(r.T_out for r in rows if r.Q >= 0.3), 1) if any(r.Q >= 0.3 for r in rows) else None)
 
 
-def opentherm_from_weheat(hours: dict[int, dict]) -> set[int]:
-    """Hours in which an OpenTherm thermostat asked the unit for a water temperature (Weheat logs, key 'th_water')."""
+def opentherm_from_hours(hours: dict[int, dict]) -> set[int]:
+    """Hours in which an OpenTherm thermostat asked the unit for a water temperature (key 'th_water': the Weheat logs,
+    or the Quatt CIC's control setpoint)."""
     return {t for t, v in hours.items() if v.get("th_water")}
 
 
-def flows_from_weheat(hours: dict[int, dict]) -> dict[int, float]:
-    """{hour ts: flow °C} from the imported Weheat hours (key 'flow', the unit's outlet)."""
+def flows_from_hours(hours: dict[int, dict]) -> dict[int, float]:
+    """{hour ts: flow °C} from the unit's hours (key 'flow': the water to the house)."""
     return {t: v["flow"] for t, v in hours.items() if v.get("flow") is not None}
