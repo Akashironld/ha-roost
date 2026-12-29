@@ -270,7 +270,10 @@ class QuattSync:
         if not w.import_info.get("done") or self.importing or not quatt.is_quatt(h.ent):
             return
         end = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
-        last = max(w.hours) if w.hours else end.timestamp() - 30 * 86400
+        # from the newest hour the statistics filled: an hour Roost counted itself has only its seconds (and is always
+        # the last hour), so it does not count (28-12-2026: the refresh read the last 3 hours only, every night)
+        filled = [t for t, v in w.hours.items() if "q" in v]
+        last = max(filled) if filled else end.timestamp() - 30 * 86400
         start = max(end - timedelta(days=30), datetime.fromtimestamp(last - 3 * 3600, tz=timezone.utc))
         try:
             rows = await self._async_stats_hours(start, end)

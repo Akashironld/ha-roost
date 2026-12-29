@@ -243,3 +243,23 @@ async def test_energy_tab_from_the_power_statistics(hass: HomeAssistant, quatt_e
     assert all(r["cop_heat"] == 4.0 for r in days if r["e_heat"] >= 0.05)
     assert sum(r["run_h"] for r in days) == 24
     assert m.wh.info["standby_kw"] == 0.012                    # a quick read does not measure the standby again
+
+
+async def test_the_nightly_refresh_reads_from_the_last_hour_the_statistics_filled(hass: HomeAssistant, quatt_entry) -> None:
+    """The hours Roost counts itself hold only their seconds: the nightly refresh reads the statistics from the newest
+    hour with heat in it, not from the newest hour (always the last one: it read 3 hours a night, 28-12-2026)."""
+    from unittest.mock import AsyncMock, patch
+
+    m = quatt_entry.runtime_data
+    end = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    filled, live = int((end - timedelta(days=2)).timestamp()), int((end - timedelta(hours=1)).timestamp())
+    m.weheat = replace(m.weheat, import_info={"status": "done", "done": True},
+                       hours={filled: {"q": 1.0, "e": 0.25, "heating_s": 1800.0}, live: {"heating_s_live": 1800}})
+    seen = []
+
+    async def stats_hours(start, stop, measure_standby=True):
+        seen.append(start)
+        return {}
+    with patch.object(m.wh, "_async_stats_hours", new=stats_hours), patch.object(m.wh, "_async_rated_pmax", AsyncMock()):
+        await m.wh.async_refresh()
+    assert seen and seen[0].timestamp() == filled - 3 * 3600
