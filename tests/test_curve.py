@@ -119,7 +119,7 @@ def test_flow_and_return_from_the_weheat_logs():
                                "heatPumpStateHeating": 3600}], [])
     v = next(iter(h.values()))
     assert (v["flow"], v["ret"]) == (31.4, 27.9) and v["rpm"] is None
-    assert curve.flows_from_weheat(h) == {next(iter(h)): 31.4}
+    assert curve.flows_from_hours(h) == {next(iter(h)): 31.4}
 
 
 def test_reading_logs_again_keeps_the_energy():

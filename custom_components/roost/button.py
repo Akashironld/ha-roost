@@ -1,4 +1,5 @@
-"""Buttons: learn now, import history from Weheat, warm up for a while (and end it)."""
+"""Buttons: learn now, import the heat pump's history (from Weheat, or Home Assistant's statistics for a Quatt), warm up
+for a while (and end it)."""
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity

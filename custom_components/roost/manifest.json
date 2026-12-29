@@ -3,6 +3,7 @@
   "name": "Roost",
   "after_dependencies": [
     "weheat",
+    "quatt",
     "weather"
   ],
   "codeowners": [

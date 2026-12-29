@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from . import series
+from . import quatt, series
 
 PV_WORDS = ("pv", "solar", "zon")
 EXPORT_WORDS = ("feedin", "feed_in", "export", "teruglever", "terug")
@@ -66,6 +66,13 @@ def room_sensor(hass: HomeAssistant, thermostat_id: str | None, heat_pump_device
     area = _area(hass, thermostat_id)
     climate_devices = {_device(hass, st.entity_id) for st in hass.states.async_all("climate")}
     own = {_device(hass, thermostat_id), heat_pump_device} | climate_devices
+    hp = dr.async_get(hass).async_get(heat_pump_device) if heat_pump_device else None
+    if hp is not None:
+        # every device of the heat pump's integration entry: a Quatt's thermostat device reads the room over OpenTherm
+        # (the thermostat's own reading, not a separate sensor)
+        dev_reg = dr.async_get(hass)
+        for entry_id in quatt.device_entry_ids(hp):
+            own |= {d.id for d in dr.async_entries_for_config_entry(dev_reg, entry_id)}
 
     def in_area(eid: str) -> bool:
         a = _area(hass, eid)

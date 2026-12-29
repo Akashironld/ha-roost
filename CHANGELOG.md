@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased — Quatt heat pumps
+
+**For everyone with a Quatt** — Roost now plans a Quatt heat pump (single or Duo) as well as a Weheat. The setup first
+asks whose heat pump it is.
+
+### New
+- **Weheat or Quatt** as the first step of the setup. An existing Roost is a Weheat one and stays as it is.
+- **Quatt**: the Quatt integration's entities (home-assistant-quatt, local CIC connection), found by their keys: the
+  CIC's state, heat power, power input, flow temperatures and the OpenTherm thermostat's values
+- **History from Home Assistant's statistics** for a Quatt: up to a year of hours from the long-term statistics of the
+  Quatt sensors, in seconds, without a login; the seconds of heating per hour estimated from the power and, from then
+  on, counted from the CIC's state (kept over restarts)
+- **Starting profiles** for one Quatt outdoor unit and for a Quatt Duo; with the Quatt remote API the maximum output
+  from the rating of the outdoor units
+- **Electricity per hour and day** for a Quatt from the power input while it heats (it has no energy meter), the
+  units' standby measured and left out
+- A Quatt whose boiler gives no heat (removed, or never there) is not taken for a hybrid
+- **The card's Energy tab** for a Quatt: heat, electricity and standby per hour, day, week and month, from the
+  statistics of its power sensors (it has no energy meters), counted as the history import counts them
+- The repair notices, the readiness texts and the heating curve advice in Quatt's own words (no Weheat app to set it
+  in: the advice is for the thermostat's maximum water temperature)
+
+### Changed
+- The import of the heat pump's history and its button and service are named after neither brand (*History import*);
+  the entities keep their ids
+
 ## v0.10.0 — a new card, a new icon, and setup from the phone
 
 **For everyone** — the card has a new design that says in one sentence what your heat pump does and why, setup from the phone app no longer gets stuck, and steering over OpenTherm runs calmer.

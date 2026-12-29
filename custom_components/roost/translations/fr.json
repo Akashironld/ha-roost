@@ -6,6 +6,14 @@
     "step": {
       "user": {
         "title": "Roost",
+        "description": "Roost planifie le thermostat de votre pompe à chaleur 24 heures à l'avance selon le prix, la météo et la chaleur que stocke votre maison. Quelle pompe à chaleur avez-vous ? Roost la lit via l'intégration Home Assistant de ce fabricant.",
+        "menu_options": {
+          "weheat": "Weheat (l'intégration Weheat ; Roost se connecte à Weheat pour l'historique)",
+          "quatt": "Quatt (l'intégration Quatt ; l'historique vient des statistiques de Home Assistant)"
+        }
+      },
+      "weheat": {
+        "title": "Roost",
         "description": "Roost planifie le thermostat de votre pompe à chaleur Weheat 24 heures à l'avance selon le prix, la météo et la chaleur que stocke votre maison. Il démarre en mode observation : il montre seulement ce qu'il ferait. Les entités trouvées sont déjà remplies ; vérifiez-les. Après cet écran, vous vous connectez avec votre compte Weheat.",
         "data": {
           "name": "Nom",
@@ -17,6 +25,21 @@
           "heat_pump": "L'appareil de l'intégration Weheat officielle. Ses capteurs sont trouvés automatiquement.",
           "thermostat": "Roost change seulement la température cible de ce thermostat, comme vous le feriez. La pompe à chaleur doit suivre le thermostat (pas sa propre courbe de chauffe).",
           "import_weheat_history": "Lecture seule, avec la propre connexion Weheat de Roost (après cet écran la page de connexion de Weheat s'ouvre) : un an de relevés horaires (chaleur, électricité, états), pour que Roost connaisse votre maison et votre pompe à chaleur dès le premier jour. Un mois arrive toutes les demi-heures, en arrière-plan."
+        }
+      },
+      "quatt": {
+        "title": "Roost",
+        "description": "Roost planifie le thermostat de votre pompe à chaleur Quatt 24 heures à l'avance selon le prix, la météo et la chaleur que stocke votre maison. Il démarre en mode observation : il montre seulement ce qu'il ferait. Les entités trouvées sont déjà remplies ; vérifiez-les. Aucune connexion nécessaire : Roost lit les capteurs de l'intégration Quatt.",
+        "data": {
+          "name": "Nom",
+          "heat_pump": "Quatt CIC",
+          "thermostat": "Thermostat qui commande la pompe à chaleur",
+          "import_weheat_history": "Importer maintenant l'historique de la pompe à chaleur"
+        },
+        "data_description": {
+          "heat_pump": "Un appareil de l'intégration Quatt (home-assistant-quatt), par exemple le CIC. Ses capteurs sont trouvés automatiquement.",
+          "thermostat": "Roost change seulement la température de consigne de ce thermostat, comme vous le feriez. Il doit être relié au CIC Quatt en OpenTherm.",
+          "import_weheat_history": "Depuis les statistiques à long terme de Home Assistant pour les capteurs Quatt (chaleur, électricité, températures) : jusqu'à un an d'heures, pour que Roost connaisse votre maison et votre pompe à chaleur dès le premier jour. Quelques secondes ; rien ne quitte Home Assistant."
         }
       },
       "house": {
@@ -236,6 +259,7 @@
     },
     "error": {
       "not_weheat": "Cet appareil n'a pas de capteurs de pompe à chaleur Weheat.",
+      "not_quatt": "Cet appareil n'a pas de capteurs de pompe à chaleur Quatt (état du CIC, puissance thermique et puissance absorbée).",
       "comfort_below_min": "La température de confort doit être au moins le minimum de jour.",
       "store_below_comfort": "Le stockage de chaleur doit permettre au moins la température de confort.",
       "day_order": "Les heures de confort finissent avant de commencer.",
@@ -578,6 +602,7 @@
     },
     "error": {
       "not_weheat": "Cet appareil n'a pas de capteurs de pompe à chaleur Weheat.",
+      "not_quatt": "Cet appareil n'a pas de capteurs de pompe à chaleur Quatt (état du CIC, puissance thermique et puissance absorbée).",
       "comfort_below_min": "La température de confort doit être au moins le minimum de jour.",
       "store_below_comfort": "Le stockage de chaleur doit permettre au moins la température de confort.",
       "day_order": "Les heures de confort finissent avant de commencer.",
@@ -624,18 +649,18 @@
         "name": "Modèle de la pompe à chaleur"
       },
       "weheat_import": {
-        "name": "Import Weheat",
+        "name": "Import de l'historique",
         "state": {
           "not_yet": "Pas encore",
           "importing": "Importation en cours",
           "done": "Terminé",
           "waiting": "En attente de la connexion Weheat",
           "failed": "Échec",
-          "no_heat_pump": "Aucune pompe à chaleur Weheat trouvée"
+          "no_heat_pump": "Aucune pompe à chaleur trouvée"
         }
       },
       "import_progress": {
-        "name": "Progression de l'import Weheat"
+        "name": "Progression de l'import de l'historique"
       },
       "plan_accuracy": {
         "name": "Erreur du plan (6 h)"
@@ -679,7 +704,7 @@
         "name": "Apprendre maintenant"
       },
       "import_history": {
-        "name": "Importer l'historique de Weheat"
+        "name": "Importer l'historique de la pompe à chaleur"
       },
       "warm_up": {
         "name": "Plus chaud 2 heures"
@@ -808,6 +833,10 @@
       "title": "{name} : la pompe à chaleur ne suit pas le thermostat",
       "description": "La pompe à chaleur chauffe depuis plus de 45 minutes alors que le thermostat ne demande pas de chaleur. Elle suit probablement sa propre courbe de chauffe. Réglez-la pour suivre le thermostat (dans l'application Weheat), sinon Roost ne peut pas la piloter."
     },
+    "not_following_quatt": {
+      "title": "{name} : la pompe à chaleur ne suit pas le thermostat",
+      "description": "La pompe à chaleur chauffe depuis plus de 45 minutes alors que le thermostat ne demande pas de chaleur. Vérifiez que le thermostat est relié au CIC Quatt en OpenTherm et que rien d'autre (comme un boost) ne fait tourner la pompe ; sinon Roost ne peut pas la piloter."
+    },
     "room_missing": {
       "title": "{name} : pas de température de pièce",
       "description": "Ni le capteur de pièce ni le thermostat n'a signalé de température depuis 30 minutes. Roost ne planifie pas sans elle."
@@ -815,6 +844,10 @@
     "weheat_missing": {
       "title": "{name} : pompe à chaleur Weheat introuvable",
       "description": "Les capteurs de la pompe à chaleur Weheat ne sont pas disponibles. Vérifiez que l'intégration Weheat fonctionne."
+    },
+    "quatt_missing": {
+      "title": "{name} : pompe à chaleur Quatt introuvable",
+      "description": "Les capteurs de la pompe à chaleur Quatt (état du CIC, puissance thermique et puissance absorbée) ne sont pas disponibles. Vérifiez que l'intégration Quatt fonctionne."
     },
     "thermostat_schedule": {
       "title": "{name} : le thermostat est aussi modifié par une programmation",
@@ -827,6 +860,10 @@
     "no_lever": {
       "title": "{name} : la consigne fait à peine varier la pompe à chaleur",
       "description": "Roost a appris qu'un changement du thermostat ne modifie la puissance de la pompe à chaleur que de {k} kW par °C. La pompe suit probablement sa propre courbe de chauffe, ou le thermostat ne transmet pas la consigne. Roost continue de planifier, mais ne peut pas ainsi déplacer la chaleur vers des heures moins chères. Vérifiez que la pompe à chaleur suit le thermostat (application Weheat)."
+    },
+    "no_lever_quatt": {
+      "title": "{name} : la consigne fait à peine varier la pompe à chaleur",
+      "description": "Roost a appris qu'un changement du thermostat ne modifie la puissance de la pompe à chaleur que de {k} kW par °C. Le thermostat ne transmet probablement pas la consigne en OpenTherm, ou limite la température de l'eau. Roost continue de planifier, mais ne peut pas ainsi déplacer la chaleur vers des heures moins chères. Vérifiez les réglages OpenTherm du thermostat."
     },
     "room_cold": {
       "title": "{name} : {room} reste trop froid",
@@ -1083,8 +1120,8 @@
       }
     },
     "import_history": {
-      "name": "Importer l'historique de Weheat",
-      "description": "Lire l'historique horaire de la pompe à chaleur chez Weheat (lecture seule) et en apprendre.",
+      "name": "Importer l'historique de la pompe à chaleur",
+      "description": "Lire l'historique horaire de la pompe à chaleur et en apprendre : depuis Weheat (lecture seule) pour une pompe Weheat, depuis les statistiques à long terme de Home Assistant des capteurs Quatt pour une Quatt.",
       "fields": {
         "days": {
           "name": "Jours"

@@ -1,8 +1,10 @@
-"""Roost's Weheat login and the heat pump's history, Home Assistant's side: the import in months, the nightly refresh,
-the unit's settings and fixed data, the heating curve advice. What is kept and how is in core/weheat.py.
+"""A Weheat heat pump, Home Assistant's side: the Weheat integration's entities and meters, Roost's Weheat login and
+the heat pump's history (the import in months, the nightly refresh), the unit's settings and fixed data, the heating
+curve advice. What is kept and how is in core/weheat.py.
 
-WeheatSync (held by RoostManager as `wh`) reaches the rest of Roost only through WeheatHost: the Weheat bundle
-(read and replaced, never held over an await), events, notices, saving, learning."""
+WeheatSync (held by RoostManager as `wh`; for a Quatt QuattSync in its place, quatt_sync.py, with the same methods)
+reaches the rest of Roost only through WeheatHost: the Weheat bundle (read and replaced, never held over an await),
+events, notices, saving, learning."""
 from __future__ import annotations
 
 import logging
@@ -12,10 +14,12 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol
 
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from . import check, curve, history
-from .const import CONF_HEAT_PUMP, WEHEAT_IMPORT_DAYS
+from .const import CONF_HEAT_PUMP, CONF_IMPORT_ON_SETUP, WEHEAT, WEHEAT_IMPORT_DAYS
 from .core import weheat as cweheat
 from .mgr_common import WEHEAT_FIELDS
 from .weheat_api import (
@@ -36,6 +40,8 @@ class WeheatHost(Protocol):
     hass: Any
     entry: Any
     weheat: cweheat.Weheat                   # read and replaced
+    ent: dict[str, str]                      # the unit's entities by role (from resolve)
+    read: Any                                # entity states as numbers (reader.py)
     card: Any                                # card.login_refused(t): Weheat refused the login
     care: Any                                # care.notify_user
     curve_advice: Any                        # written: the heating curve advice
@@ -48,6 +54,7 @@ class WeheatHost(Protocol):
     def event(self, kind: str, **data: Any) -> None: ...
     def spawn(self, coro, name: str, background: bool = True) -> Any: ...
     def _notify(self) -> None: ...
+    def _resolve_pump(self) -> None: ...
     async def async_save(self) -> None: ...
     async def _async_save_history(self) -> None: ...
     learner: Any                             # learner.async_learn
@@ -58,9 +65,78 @@ def _now_iso() -> str:
 
 
 class WeheatSync:
+    ISSUE_TEXTS: dict[str, str] = {}        # a repair notice's text when not its own key (QuattSync: Quatt's words)
+
     def __init__(self, host: WeheatHost) -> None:
         self.host = host
         self.importing = False
+
+    # ------------------------------------------------------------ the entities, the meters, the store
+    def resolve(self) -> tuple[dict[str, str], str | None]:
+        """The Weheat integration's entities of the chosen heat pump by role (const.WEHEAT, by their translation_key),
+        and the heat pump's name."""
+        h = self.host
+        reg = er.async_get(h.hass)
+        dev_id = h.conf.get(CONF_HEAT_PUMP)
+        dev = dr.async_get(h.hass).async_get(dev_id) if dev_id else None
+        # a child device (a sub-device of a device) has no model of its own: getattr gives what DeviceEntry would
+        name = getattr(dev, "model", None) or dev.name if dev else None
+        by_key = {e.translation_key: e.entity_id for e in er.async_entries_for_device(reg, dev_id, include_disabled_entities=False)} if dev_id else {}
+        return {role: by_key[key] for role, key in WEHEAT.items() if key in by_key}, name
+
+    def found(self) -> bool:
+        """The heat pump's entities are there (else a repair notice)."""
+        return bool(self.host.ent)
+
+    def pump_state(self) -> str | None:
+        """The unit's state as the Weheat integration gives it (Roost's words are Weheat's)."""
+        st = self.host.read.state(self.host.ent.get("state"))
+        return st.state if st else None
+
+    def elec_parts(self, t: float) -> list[float | None]:
+        """The readings of each electricity meter of the unit (core/meters.count_cost)."""
+        h = self.host
+        return [h.read.num(h.ent.get(k)) for k in ("elec", "elec_defrost") if h.ent.get(k)]
+
+    def track(self, t: float) -> None:
+        """Each tick: nothing to count of its own (Weheat's logs have the seconds per state)."""
+
+    def restore(self, data: dict, hist: dict, events: Any) -> cweheat.Weheat:
+        return cweheat.Weheat.restore(data, hist, events)
+
+    def stored(self) -> dict:
+        return self.host.weheat.stored()
+
+    def stored_history(self) -> dict:
+        return self.host.weheat.stored_history()
+
+    # ------------------------------------------------------------ the first run
+    def check_login(self) -> None:
+        if not self.host.entry.data.get("token"):
+            self.ask_login("not logged in to Weheat yet")     # installed before 0.5.3, or setup without a login
+
+    async def async_first_pump_info(self) -> None:
+        if not self.host.weheat.pump:
+            await self.async_pump_info()
+
+    def start_import(self) -> bool:
+        """The import to start (or carry on with) after the first run. False: none."""
+        h = self.host
+        info = h.weheat.import_info
+        if not info.get("done") and info.get("oldest"):
+            # an import in months was cut off by a restart: carry on with the older months
+            h.spawn(self.async_import(WEHEAT_IMPORT_DAYS), "weheat import (resumed)")
+        elif info.get("done") and info.get("fields", 1) < WEHEAT_FIELDS:
+            # imported by an older version: read the hourly logs again for the newer fields (setpoint, flow
+            # temperature); the energy per hour is there already
+            h.spawn(self.async_import(WEHEAT_IMPORT_DAYS, logs_only=True), "weheat import (new fields)")
+        elif h.conf.get(CONF_IMPORT_ON_SETUP) and not info.get("done"):
+            h.spawn(self.async_import(WEHEAT_IMPORT_DAYS), "weheat import")
+        else:
+            return False
+        return True
+
+    # ------------------------------------------------------------ the Weheat login and history
 
     def login(self) -> tuple[str | None, str | None]:
         """(Weheat heat pump id, config entry whose login reads the API: Roost's own)."""
@@ -89,6 +165,11 @@ class WeheatSync:
 
     def _set(self, **changes: Any) -> None:
         self.host.weheat = replace(self.host.weheat, **changes)
+
+    async def async_energy_hours(self, start: datetime, end: datetime) -> dict[int, dict]:
+        """Hours for the card's Energy tab beyond the meters' own statistics (energy_ws.py): none, a Weheat's meters
+        have statistics of their own."""
+        return {}
 
     async def async_refresh(self) -> None:
         """The hours since the last import, from Weheat (read-only), so learning and the self-check use the unit's own
@@ -200,9 +281,9 @@ class WeheatSync:
             if got is not None:
                 self._set(settings={**got, "at": _now_iso()})
         hours = h.weheat.hours
-        flows = curve.flows_from_weheat(hours)
+        flows = curve.flows_from_hours(hours)
         adv = await h.hass.async_add_executor_job(curve.advise, rows, flows, curve.emitter_profile(h.conf)[1],
                                                   h.settings().comfort, h.pump.q_min or 0.0, curve.WEHEAT_X,
-                                                  curve.opentherm_from_weheat(hours))
+                                                  curve.opentherm_from_hours(hours))
         if adv is not None:
             h.curve_advice = adv

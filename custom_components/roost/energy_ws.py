@@ -30,7 +30,8 @@ from .volcompat import vol
 
 
 def _ids(mgr) -> dict[str, str]:
-    """Role -> statistic id: the Weheat meters and temperatures, the room, the price sensor (all in, sensor mode)."""
+    """Role -> statistic id: the Weheat meters (a Quatt has none: async_energy_hours) and temperatures, the room, the
+    price sensor (all in, sensor mode)."""
     conf = mgr.conf
     ids = {role: mgr.ent[role] for role in (*energy_table.ENERGY, "outdoor", "water_out") if mgr.ent.get(role)}
     if conf.get(CONF_ROOM):
@@ -108,6 +109,9 @@ async def async_energy(hass: HomeAssistant, mgr, period: str) -> dict:
                     v[role] = float(mean)
                 if role == "outdoor" and low is not None:
                     v["outdoor_min"] = float(low)
+    # a heat pump without energy meters (a Quatt): its hours from the power statistics, as its import counts them
+    for ts, v in (await mgr.wh.async_energy_hours(start, dt_util.utcnow())).items():
+        hours.setdefault(ts, {}).update(v)
     # hours without any meter say nothing (the unit or Home Assistant was away)
     hours = {t: v for t, v in hours.items() if any(k in v for k in energy_table.ENERGY)}
     # the price sensor's own unit to currency per kWh, as the plan does (series.price_scale): a sensor in ct/kWh or
@@ -146,7 +150,7 @@ async def async_energy(hass: HomeAssistant, mgr, period: str) -> dict:
         moment=lambda n: int(n.replace(tzinfo=zone).timestamp()), defrosts=defrosts, counted_from=counted_from)
     return {"period": period, "rows": rows, "currency": hass.config.currency or "EUR",
             "model": pump.source,
-            "has": sorted(ids)}
+            "has": sorted(set(ids) | {k for v in hours.values() for k in v if k in energy_table.ENERGY})}
 
 
 @websocket_api.websocket_command({vol.Required("type"): "roost/energy", vol.Required("entity_id"): str,

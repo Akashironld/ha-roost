@@ -56,7 +56,7 @@ class HealthReadings:
     t: float
     on_own_curve: bool          # the unit heats while the thermostat asks for no heat (not with OpenTherm)
     room: float | None
-    weheat_found: bool          # Roost found the Weheat entities
+    weheat_found: bool          # Roost found the heat pump's entities (Weheat's, or a Quatt's)
     low: float                  # the room's hard minimum now (away, comfort hours or night)
     steering: bool              # Roost steers (active)
     window_open: bool
@@ -107,7 +107,7 @@ class Notices:
             self.h.event("repair", issue=key, active=active)
         if active and key not in self.h.health.issues:
             ir.async_create_issue(self.h.hass, DOMAIN, iid, is_fixable=fixable, severity=ir.IssueSeverity.WARNING,
-                                  translation_key=translation_key or key,
+                                  translation_key=translation_key or self.h.wh.ISSUE_TEXTS.get(key, key),
                                   data={"entry_id": self.h.entry.entry_id, "issue": key, **(data or {})} if fixable else None,
                                   translation_placeholders={"name": self.h.entry.title, **(placeholders or {})})
             self.h.health.issues.add(key)
@@ -252,7 +252,7 @@ class Notices:
                float(self.h.conf[CONF_DAY_MIN]) if self.h.is_day(loc) else float(self.h.conf[CONF_NIGHT_MIN]))
         issues = watch(self.h.health, HealthReadings(
             t=t, on_own_curve=bool(heating and demand is not None and demand <= 15 and not self.h.ot),   # OpenTherm: the master's state tells
-            room=room, weheat_found=bool(self.h.ent), low=low, steering=self.h.mode == "active",
+            room=room, weheat_found=self.h.wh.found(), low=low, steering=self.h.mode == "active",
             window_open=bool(self.h.window.active())))
         self.issue("not_following", issues["not_following"])
         self.issue("room_missing", issues["room_missing"])

@@ -52,6 +52,7 @@ CORR_COARSE = 0.3          # °C: a room reading that changes in steps this larg
 # when ready
 ETA_MONTH_S = 1800         # one month of history from Weheat: its energy logs may be read once every half hour
 ETA_MONTH_LOGS_S = 150     # hourly logs alone: once every two minutes
+ETA_MONTH_STATS_S = 5      # a month from Home Assistant's own statistics (Quatt): seconds
 ETA_LEARN_S = 900          # learning and the self-check after the import
 
 
@@ -204,13 +205,13 @@ def readiness(chk: dict, following: bool | None, lever: bool = True, winter: dic
 
 def import_done_at(imp: dict, now: float, logs_only: bool = False) -> float:
     """When a running import is expected to finish: a month per half hour after the last month that came in (per two
-    minutes when only the hourly logs are read)."""
+    minutes when only the hourly logs are read; the import's own month_s when it says, as the one from the statistics)."""
     left = max(0, imp.get("months", 0) - imp.get("months_done", 0))
     try:
         since = datetime.fromisoformat(imp["at"]).timestamp() if imp.get("at") else now
     except (TypeError, ValueError):
         since = now
-    return max(now, since + left * (ETA_MONTH_LOGS_S if logs_only else ETA_MONTH_S))
+    return max(now, since + left * (imp.get("month_s") or (ETA_MONTH_LOGS_S if logs_only else ETA_MONTH_S)))
 
 
 def eta(missing: list[str], chk: dict, imp: dict, now: float, next_check: float) -> tuple[str, float | None]:

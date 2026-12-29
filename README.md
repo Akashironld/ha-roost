@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon.png" width="128" alt="Roost logo"></p>
 <h1 align="center">Roost</h1>
 
-<p align="center"><b>Smart heating planner for Weheat heat pumps.</b><br>
+<p align="center"><b>Smart heating planner for Weheat and Quatt heat pumps.</b><br>
 Plans your thermostat — or the flow temperature itself, over OpenTherm — 24 hours ahead on price, weather and the heat your house stores, and learns your house by itself.</p>
 
 <p align="center">
@@ -10,7 +10,7 @@ Plans your thermostat — or the flow temperature itself, over OpenTherm — 24 
 </p>
 
 > **Status: beta.** Roost starts in **shadow mode**: it shows what it would do and why, without touching your
-> thermostat or gateway, until you let it steer. Use at your own risk ([disclaimer](#disclaimer)). Not affiliated with Weheat.
+> thermostat or gateway, until you let it steer. Use at your own risk ([disclaimer](#disclaimer)). Not affiliated with Weheat or Quatt.
 >
 > 📖 **New here? Follow the [setup and user guide](docs/GUIDE.md)** — from installing to letting Roost steer, step by step.
 > What to expect: [simulations](docs/SIMULATIONS.md).
@@ -36,8 +36,10 @@ Plans your thermostat — or the flow temperature itself, over OpenTherm — 24 
 - **Learns your heat pump**: its COP, how it responds to the thermostat (an OpenTherm thermostat modulates and the heat
   pump follows slowly — Roost plans with that delay), its lowest output, when it makes hot water, how often it defrosts in cold damp air. When the heat pump
   answers differently once Roost steers, the last week's own response takes over.
-- **Starts from last winter.** It imports the heat pump's hourly history (a year) from Weheat, read-only,
-  with its own Weheat login (you log in with your Weheat account in the setup) — so it knows your house from day one.
+- **Starts from last winter.** It imports the heat pump's hourly history (a year): for a Weheat from Weheat, read-only,
+  with its own Weheat login (you log in with your Weheat account in the setup); for a Quatt from Home Assistant's own
+  long-term statistics of the Quatt sensors (no login, nothing leaves Home Assistant) — so it knows your house from day
+  one.
 - **Checks itself.** Every night it replays the last week with the setpoints that were really on the thermostat (in
   mild weather the last heating weeks instead); when it predicts well enough it offers to take over. Between nights it
   corrects from the last hours without sun.
@@ -82,7 +84,8 @@ Plans your thermostat — or the flow temperature itself, over OpenTherm — 24 
   thermostat it is compared with, and every change of the plan with why (in the report and as `roost.explain_saving`).
   A day's saving only counts when Roost's replay of that day matches the heating electricity and room temperatures
   that were measured; otherwise it says why it is not counted.
-- **Heating curve advice**: the flow temperatures your house needs, as the five points of the Weheat app, from your heat
+- **Heating curve advice**: the flow temperatures your house needs, as the five points of the Weheat app (for a Quatt:
+  five points from −10 to 10 °C, for the thermostat's maximum water temperature), from your heat
   loss, your floor or radiators and the heat pump's own logs — beside what the heat pump really made, and for another
   indoor temperature if you like.
 
@@ -114,7 +117,7 @@ example and not a promise.</sub>
 
    [![Open in Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Akashironld&repository=ha-roost&category=integration)
 2. **Settings → Devices & services → Add integration → Roost**
-   ([![Add the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=roost)). Pick your Weheat heat pump and thermostat; Roost fills in
+   ([![Add the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=roost)). Pick **Weheat** or **Quatt**, then your heat pump and thermostat; Roost fills in
    what it finds (room sensor, price sensor, solar and battery, your comfort temperatures) — check it and submit.
 3. **Add the card**: edit a dashboard → *Add card* → *Roost*.
 4. Watch it in **shadow mode** for some days. *Configure → Mode* shows what its self-check says and when it expects to
@@ -126,7 +129,9 @@ Everything else — every screen, every setting, the card, repairs, troubleshoot
 ## Requirements
 
 - Home Assistant **2025.3** or newer, with the recorder.
-- A **Weheat** heat pump with the official Weheat integration.
+- A **Weheat** heat pump with the official Weheat integration, or a **Quatt** heat pump (single or Duo) with the
+  [Quatt integration](https://github.com/marcoboers/home-assistant-quatt) and its local CIC connection (see
+  [Quatt](#quatt) below).
 - The **thermostat** that drives it, as a `climate` entity in Home Assistant that Roost can set (OpenTherm best; on/off
   works). The heat pump must follow the thermostat, not only its own heating curve — Roost checks this and only offers
   to steer when both hold. **Or** an OpenTherm gateway with a room temperature sensor, such as the [elvinhome THRM ONE](https://elvinhome.io/shop/thrm-one-60) ([supported gateways](#supported-gateways)).
@@ -142,7 +147,7 @@ Roost speaks English, Dutch, German and French (the setup, the card and the noti
 
 | Setup | How well |
 |---|---|
-| OpenTherm thermostat (Lyric T6, Nest, Tado, Remeha, …) | Best: the heat pump's response is learned from the Weheat history, also last winter |
+| OpenTherm thermostat (Lyric T6, Nest, Tado, Remeha, …) | Best: the heat pump's response is learned from the heat pump's history (Weheat's, or Home Assistant's statistics for a Quatt), also last winter |
 | On/off thermostat, heat pump on its heating curve when asked | Works: Roost records the setpoint itself and learns the response in a few weeks |
 | OpenTherm gateway between Home Assistant and the heat pump ([supported gateways](#supported-gateways)) | Most precise: Roost chooses the flow temperature per hour itself, no thermostat in between |
 | Heat pump only on its own heating curve | Roost cannot steer, and says so — its heating curve advice still helps you set that curve |
@@ -193,6 +198,35 @@ Used another gateway with Roost? Tell us in the [issues](https://github.com/Akas
   `reboot_timeout: 0s` under `api:` and `wifi:`. The same goes for updating the firmware: not while the heat pump heats
   (during hot water it is fine; the Weheat makes that itself).
 
+## Quatt
+
+The Quatt CIC's local API is read-only, so Roost does not command the heat pump: as with a Weheat it changes the
+**target temperature of the OpenTherm thermostat** connected to the CIC, and the CIC makes the heat pump follow.
+
+- **Setup**: pick *Quatt*, then a device of the Quatt integration (the **CIC**) and the thermostat. Roost needs the
+  CIC's `qc.supervisoryControlMode`, heat power and total power input (on by default in the Quatt integration).
+- **History**: up to a year of hours from Home Assistant's long-term statistics of the Quatt sensors: heat from the
+  CIC's heat power (flow × ΔT), electricity from the outdoor units' power input (the standby left out), the flow
+  temperature, the thermostat's control setpoint and room temperature. It takes seconds. The longer Home Assistant has
+  recorded them, the better the first models. The seconds of heating per hour are estimated from the power, and from
+  then on counted by Roost from the CIC's state.
+- **A Quatt Duo** is recognised by its second outdoor unit: it starts from a Duo profile (about twice the output, a COP
+  that drops less at high output), and the water to the house is the second unit's outlet. With the Quatt remote API,
+  the maximum output comes from the rating Quatt gives the outdoor units.
+- **No hot water** (a Quatt makes none). A hybrid is recognised by the hours its boiler really gave heat, so a Quatt
+  whose boiler was removed counts as all-electric.
+- **Steering over OpenTherm** (the gateway above): tested on a Weheat only; with a Quatt it has not been tried.
+- **Electricity per hour and day**: a Quatt has no energy meter, so Roost integrates the power input while it heats.
+
+| | Weheat | Quatt |
+|---|---|---|
+| History | Weheat's logs, with Roost's own Weheat login | Home Assistant's long-term statistics of the Quatt sensors |
+| Energy per hour | Weheat's energy meters | the hourly mean of the power sensors |
+| Seconds of heating per hour | Weheat's logs | estimated from the power, then counted from the CIC's state |
+| Hot water | learned | none |
+| Heating curve advice | the five points of the Weheat app | five points from −10 to 10 °C |
+| Hybrid | Weheat's boiler type | the hours the boiler gave heat |
+
 ## Reporting a problem
 
 **Settings → Devices & services → Roost → ⋮ → Download diagnostics**, then open a
@@ -201,8 +235,9 @@ Used another gateway with Roost? Tell us in the [issues](https://github.com/Akas
 
 ## Privacy
 
-Roost talks to **Open-Meteo** (weather, with your home location), to **Weheat** (read-only, with the Weheat login you make in
-the setup, for the history and the installation's settings), with the built-in day-ahead prices to **Energy-Charts** (only
+Roost talks to **Open-Meteo** (weather, with your home location), to **Weheat** for a Weheat heat pump (read-only, with
+the Weheat login you make in the setup, for the history and the installation's settings; a Quatt's data never leaves
+Home Assistant), with the built-in day-ahead prices to **Energy-Charts** (only
 the bidding zone) and — only if you turn it on — once to **PDOK** (Dutch building register). Notifications go only to the
 notify service you choose in Home Assistant. Nothing else, no account, no telemetry. Details in the [guide](docs/GUIDE.md#15-privacy-and-safety).
 
@@ -223,7 +258,7 @@ Roost changes how your heating runs: it sets your thermostat or asks your heat p
 and contributors are not liable for any damage, discomfort, extra energy cost, loss of warranty or other consequence of
 using Roost or the firmware, or of flashing a device. Check that your thermostat or gateway falls back safely on its own
 (see *Good to know* above), keep an eye on your house the first days it steers, and follow the manufacturer's
-instructions for your heat pump. Roost is not affiliated with, endorsed or supported by Weheat, elvinhome or The
+instructions for your heat pump. Roost is not affiliated with, endorsed or supported by Weheat, Quatt, elvinhome or The
 OpenTherm Association.
 
 ## Credits
@@ -233,6 +268,9 @@ firmware and hardware, the unit you sponsored for developing Roost's OpenTherm s
 decoder into ESPHome ([esphome/esphome#23245](https://github.com/esphome/esphome/pull/23245)).
 Roost is not affiliated with elvinhome, Weheat or The OpenTherm Association; OpenTherm is a trademark of The OpenTherm
 Association.
+
+Quatt support: the [Quatt integration](https://github.com/marcoboers/home-assistant-quatt) by marcoboers and
+patrickvorgers, whose entity keys Roost reads.
 
 Built-in day-ahead prices: [Energy-Charts](https://energy-charts.info) (Fraunhofer ISE), licensed
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weather: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).

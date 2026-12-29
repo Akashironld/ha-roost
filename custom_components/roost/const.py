@@ -6,7 +6,8 @@ STORAGE_VERSION = 1
 CARD_URL = "/roost/roost-card.js"
 
 # setup
-CONF_HEAT_PUMP = "heat_pump"            # device id of the Weheat heat pump
+CONF_BRAND = "brand"                    # weheat | quatt: whose heat pump (none: weheat, set up before Roost knew Quatt)
+CONF_HEAT_PUMP = "heat_pump"            # device id of the heat pump (Weheat), or of a device of the Quatt integration (the CIC)
 CONF_THERMOSTAT = "thermostat"
 CONF_PUMP_ENTITIES = "pump_entities"    # {role: entity_id}: the user's choice over the entities found on the device
 CONF_ROOM = "room_temperature"
@@ -124,6 +125,8 @@ DEFAULTS = {
     CONF_OT_MAX_DT: 5.0, CONF_OT_WARN_UNFOLLOWED: True,
 }
 PRICE_MODES = ["sensor", "epex", "fixed"]
+BRANDS = ["weheat", "quatt"]
+BRAND_NAMES = {"weheat": "Weheat", "quatt": "Quatt"}
 EMITTER_KINDS = ["floor", "radiators", "lt_radiators", "fan_coils"]
 MODES = ["off", "shadow", "active"]
 GRID_SIGNS = ["import_positive", "export_positive"]
@@ -162,6 +165,7 @@ WEHEAT = {
     "water_in": "water_inlet_temperature",
     "compressor": "compressor_rpm",
 }
+# the Quatt integration's entities by role: quatt.QUATT (the same role names where they mean the same)
 # the roles a user may point to another entity (the card's settings; other brands, other names): {role: entity_id}
 PUMP_ROLES = ("state", "water_setpoint", "water_out", "water_in", "power_in", "power_out")
 
@@ -170,4 +174,4 @@ PLAN_MINUTES = 15
 WEATHER_MINUTES = 30
 LEARN_HOUR, LEARN_MINUTE = 3, 30
 HISTORY_DAYS = 365            # never more than a year: a house changes (insulation), recent heating counts most
-WEHEAT_IMPORT_DAYS = 365
+WEHEAT_IMPORT_DAYS = 365      # the heat pump's history, a year (also from Home Assistant's statistics for a Quatt)

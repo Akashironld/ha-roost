@@ -307,7 +307,7 @@ class Care:
         self.h.event("settings", **{k: f[k] for k in new}, **({"max_above_room": above} if above is not None else {}), **({"weekly": weekly.get(schedule.ENABLED, enabled)} if weekly else {}),
                    **{k: changes[k] for k in ("pump_entities",) if k in changes})
         if "pump_entities" in changes:
-            self.h._resolve_weheat()
+            self.h._resolve_pump()
         await self.h._async_tick(None, force_plan=True)
 
     # ------------------------------------------------------------ thermostat or OpenTherm, and the OpenTherm settings, from the card

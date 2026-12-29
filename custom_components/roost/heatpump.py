@@ -5,8 +5,9 @@ COP = alpha + beta * T_sensor + gamma * max(0, Q - Q_REF)
               planning Roost uses the weather forecast plus the learned bias)
     Q         heat output that hour (kWh); above Q_REF the water gets hotter and the COP drops
 
-Starting values come from a Weheat Blackbird P80 (2,313 winter hours of the author's unit); a few hundred hours of
-the user's own data take over (ridge pull towards the start values, weight ~200 hours).
+Starting values come from a Weheat Blackbird P80 (2,313 winter hours of the author's unit), and per Quatt setup (one
+outdoor unit, or a Duo with two in series) from Quatt's published figures; a few hundred hours of the user's own data
+take over (ridge pull towards the start values, weight ~200 hours).
 
 The model also holds how the unit responds to the thermostat and when it makes hot water (learned in response.py).
 An OpenTherm thermostat modulates: the heat asked for is about the house's loss plus a gain per degree the thermostat's
@@ -51,7 +52,30 @@ PROFILES: dict[str, _Profile] = {
             "low_mild": 0.3, "low_frost": 0.0},
     "generic": {"alpha": 3.0, "beta": 0.18, "gamma": -0.3, "pmax_a": 4.5, "pmax_b": 0.12, "pmax_lo": 3.5, "pmax_hi": 7.0,
                 "low_mild": 0.3, "low_frost": 0.0},
+    # Quatt (R290): one outdoor unit, and a Duo (two units in series; the COP drops less at high output because each unit
+    # runs at part load). The maximum output starts low on purpose: learning only ever raises it, from whole hours the
+    # unit gave more (a Duo measured 6.4-6.7 kW at -4..4 °C; a single unit about half). A lower speed as the generic
+    # profile: the unit's own hours take over (learn_low)
+    "quatt": {"alpha": 3.2, "beta": 0.17, "gamma": -0.3, "pmax_a": 3.0, "pmax_b": 0.03, "pmax_lo": 2.6, "pmax_hi": 4.5,
+              "low_mild": 0.3, "low_frost": 0.0},
+    "quatt_duo": {"alpha": 3.2, "beta": 0.17, "gamma": -0.15, "pmax_a": 5.8, "pmax_b": 0.05, "pmax_lo": 5.3, "pmax_hi": 8.0,
+                  "low_mild": 0.3, "low_frost": 0.0},
 }
+
+# maximum output lines of earlier starting profiles that were too high and could never come down (raise-only learning):
+# a model still on one of them starts again from the profile above
+OLD_PMAX = {"quatt": (4.6, 0.1, 3.5, 5.5), "quatt_duo": (9.2, 0.2, 7.0, 11.0)}
+PMAX_KEYS = ("pmax_a", "pmax_b", "pmax_lo", "pmax_hi")
+
+
+def reset_old_pmax(m: "HeatPumpModel", profile: str) -> bool:
+    """The model's maximum output is still an outdated starting line: take the current profile's. True when changed."""
+    old = OLD_PMAX.get(profile)
+    if old is None or tuple(getattr(m, k) for k in PMAX_KEYS) != old:
+        return False
+    p = PROFILES[profile]
+    m.pmax_a, m.pmax_b, m.pmax_lo, m.pmax_hi = p["pmax_a"], p["pmax_b"], p["pmax_lo"], p["pmax_hi"]
+    return True
 
 
 # radiators need warmer water than a floor: a lower COP to start from (the unit's own meters take over)
@@ -60,6 +84,8 @@ EMITTER_COP = {"floor": 0.0, "radiators": -0.7, "both": -0.35}     # by kind; cu
 
 def profile_for(model_name: str | None) -> str:
     n = (model_name or "").lower()
+    if "quatt" in n:
+        return "quatt_duo" if "duo" in n else "quatt"
     if "p80" in n:
         return "p80"
     if "p60" in n:

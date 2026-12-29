@@ -6,6 +6,14 @@
     "step": {
       "user": {
         "title": "Roost",
+        "description": "Roost plans your heat pump's thermostat 24 hours ahead on price, weather and the heat your house stores. Whose heat pump do you have? Roost reads it through that maker's Home Assistant integration.",
+        "menu_options": {
+          "weheat": "Weheat (the Weheat integration; Roost logs in to Weheat for the history)",
+          "quatt": "Quatt (the Quatt integration; the history comes from Home Assistant's statistics)"
+        }
+      },
+      "weheat": {
+        "title": "Roost",
         "description": "Roost plans your Weheat heat pump's thermostat 24 hours ahead on price, weather and the heat your house stores. It starts in shadow mode: it only shows what it would do. Found entities are filled in already; check them. After this screen you log in with your Weheat account.",
         "data": {
           "name": "Name",
@@ -17,6 +25,21 @@
           "heat_pump": "The device of the official Weheat integration. Its sensors are found automatically.",
           "thermostat": "Roost only changes this thermostat's target temperature, like you would. The heat pump must follow the thermostat (not its own heating curve).",
           "import_weheat_history": "Read-only, with Roost's own Weheat login (after this screen Weheat's login page opens): a year of hourly logs (heat, electricity, states), so Roost knows your house and heat pump from day one. A month comes in every half hour, in the background."
+        }
+      },
+      "quatt": {
+        "title": "Roost",
+        "description": "Roost plans the thermostat of your Quatt heat pump 24 hours ahead on price, weather and the heat your house stores. It starts in shadow mode: it only shows what it would do. Found entities are filled in already; check them. No login needed: Roost reads the Quatt integration's sensors.",
+        "data": {
+          "name": "Name",
+          "heat_pump": "Quatt CIC",
+          "thermostat": "Thermostat that drives the heat pump",
+          "import_weheat_history": "Import the heat pump's history now"
+        },
+        "data_description": {
+          "heat_pump": "A device of the Quatt integration (home-assistant-quatt), for instance the CIC. Its sensors are found automatically.",
+          "thermostat": "Roost only changes this thermostat's target temperature, like you would. It must be connected to the Quatt CIC over OpenTherm.",
+          "import_weheat_history": "From Home Assistant's own long-term statistics of the Quatt sensors (heat, electricity, temperatures): up to a year of hours, so Roost knows your house and heat pump from day one. Takes seconds; nothing leaves Home Assistant."
         }
       },
       "house": {
@@ -236,6 +259,7 @@
     },
     "error": {
       "not_weheat": "This device has no Weheat heat pump sensors.",
+      "not_quatt": "This device has no Quatt heat pump sensors (the CIC's state, heat power and power input).",
       "comfort_below_min": "The comfort temperature must be at least the day minimum.",
       "store_below_comfort": "Storing heat must allow at least the comfort temperature.",
       "day_order": "The comfort hours end before they begin.",
@@ -578,6 +602,7 @@
     },
     "error": {
       "not_weheat": "This device has no Weheat heat pump sensors.",
+      "not_quatt": "This device has no Quatt heat pump sensors (the CIC's state, heat power and power input).",
       "comfort_below_min": "The comfort temperature must be at least the day minimum.",
       "store_below_comfort": "Storing heat must allow at least the comfort temperature.",
       "day_order": "The comfort hours end before they begin.",
@@ -624,18 +649,18 @@
         "name": "Heat pump model"
       },
       "weheat_import": {
-        "name": "Weheat import",
+        "name": "History import",
         "state": {
           "not_yet": "Not yet",
           "importing": "Importing",
           "done": "Done",
           "waiting": "Waiting for the Weheat login",
           "failed": "Failed",
-          "no_heat_pump": "No Weheat heat pump found"
+          "no_heat_pump": "No heat pump found"
         }
       },
       "import_progress": {
-        "name": "Weheat import progress"
+        "name": "History import progress"
       },
       "plan_accuracy": {
         "name": "Plan accuracy"
@@ -679,7 +704,7 @@
         "name": "Learn now"
       },
       "import_history": {
-        "name": "Import history from Weheat"
+        "name": "Import the heat pump's history"
       },
       "warm_up": {
         "name": "Warm up for 2 hours"
@@ -808,6 +833,10 @@
       "title": "{name}: the heat pump does not follow the thermostat",
       "description": "The heat pump has been heating for over 45 minutes while the thermostat asks for no heat. It probably runs on its own heating curve. Set it to follow the thermostat (in the Weheat app), otherwise Roost cannot steer it."
     },
+    "not_following_quatt": {
+      "title": "{name}: the heat pump does not follow the thermostat",
+      "description": "The heat pump has been heating for over 45 minutes while the thermostat asks for no heat. Check that the thermostat is connected to the Quatt CIC over OpenTherm and that nothing else (such as a boost) runs the heat pump; otherwise Roost cannot steer it."
+    },
     "room_missing": {
       "title": "{name}: no room temperature",
       "description": "Neither the room sensor nor the thermostat has reported a room temperature for 30 minutes. Roost does not plan without it."
@@ -815,6 +844,10 @@
     "weheat_missing": {
       "title": "{name}: Weheat heat pump not found",
       "description": "The Weheat heat pump's sensors are not available. Check that the Weheat integration works."
+    },
+    "quatt_missing": {
+      "title": "{name}: Quatt heat pump not found",
+      "description": "The Quatt heat pump's sensors (the CIC's state, heat power and power input) are not available. Check that the Quatt integration works."
     },
     "thermostat_schedule": {
       "title": "{name}: the thermostat is also changed by a schedule",
@@ -827,6 +860,10 @@
     "no_lever": {
       "title": "{name}: the setpoint hardly moves the heat pump",
       "description": "Roost learned that changing the thermostat changes the heat pump's output by only {k} kW per °C. The heat pump probably runs on its own heating curve, or the thermostat does not pass the setpoint on. Roost keeps planning, but cannot shift heat to cheaper hours this way. Check that the heat pump follows the thermostat (Weheat app)."
+    },
+    "no_lever_quatt": {
+      "title": "{name}: the setpoint hardly moves the heat pump",
+      "description": "Roost learned that changing the thermostat changes the heat pump's output by only {k} kW per °C. The thermostat probably does not pass the setpoint on over OpenTherm, or limits the water temperature. Roost keeps planning, but cannot shift heat to cheaper hours this way. Check the thermostat's OpenTherm settings."
     },
     "room_cold": {
       "title": "{name}: {room} stays too cold",
@@ -1083,8 +1120,8 @@
       }
     },
     "import_history": {
-      "name": "Import history from Weheat",
-      "description": "Read the heat pump's hourly history from Weheat (read-only) and learn from it.",
+      "name": "Import the heat pump's history",
+      "description": "Read the heat pump's hourly history and learn from it: from Weheat (read-only) for a Weheat heat pump, from Home Assistant's long-term statistics of the Quatt sensors for a Quatt.",
       "fields": {
         "days": {
           "name": "Days"

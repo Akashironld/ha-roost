@@ -18,9 +18,17 @@ COMFORT = {"comfort_days": "same", "hours_same": {"comfort_from": "07:00:00", "c
                         "baseline_night": 0, "weather_source": "open_meteo"}}
 
 
-async def _to_comfort(hass: HomeAssistant, weheat: str, solar: bool = False) -> dict:
+async def start(hass: HomeAssistant, brand: str = "weheat") -> dict:
+    """The first screen asks whose heat pump it is; then that brand's screen."""
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    assert r["type"] is FlowResultType.FORM and r["step_id"] == "user"
+    assert r["type"] is FlowResultType.MENU and r["step_id"] == "user" and r["menu_options"] == ["weheat", "quatt"]
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": brand})
+    assert r["type"] is FlowResultType.FORM and r["step_id"] == brand
+    return r
+
+
+async def _to_comfort(hass: HomeAssistant, weheat: str, solar: bool = False) -> dict:
+    r = await start(hass)
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"name": "Roost", "heat_pump": weheat, "thermostat": THERMOSTAT,
                                                                        "import_weheat_history": False})
     assert r["step_id"] == "house"
@@ -41,12 +49,12 @@ async def test_full_flow(hass: HomeAssistant, weheat: str) -> None:
     r = await hass.config_entries.flow.async_configure(r["flow_id"], COMFORT)
     assert r["type"] is FlowResultType.CREATE_ENTRY and r["title"] == "Roost"
     d = r["data"]
-    assert d["heat_pump"] == weheat and d["thermostat"] == THERMOSTAT and d["import_price"] == PRICE
+    assert d["brand"] == "weheat" and d["heat_pump"] == weheat and d["thermostat"] == THERMOSTAT and d["import_price"] == PRICE
     assert d["max_above_room"] == 1.0 and "advanced" not in d                # the section is stored flat
 
 
 async def test_fixed_price(hass: HomeAssistant, weheat: str) -> None:
-    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await start(hass)
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"name": "Roost", "heat_pump": weheat, "thermostat": THERMOSTAT,
                                                                        "import_weheat_history": False})
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"emitters": ["radiators"], "use_bag": False})
@@ -63,7 +71,7 @@ async def test_not_a_weheat_device(hass: HomeAssistant, weheat: str) -> None:
     other = MockConfigEntry(domain="demo")
     other.add_to_hass(hass)
     dev = dr.async_get(hass).async_get_or_create(config_entry_id=other.entry_id, identifiers={("demo", "x")}, name="Not a heat pump")
-    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await start(hass)
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"name": "Roost", "heat_pump": dev.id, "thermostat": THERMOSTAT,
                                                                        "import_weheat_history": False})
     assert r["type"] is FlowResultType.FORM and r["errors"] == {"heat_pump": "not_weheat"}
@@ -115,7 +123,7 @@ def _weheat_registration(hass: HomeAssistant) -> None:
 async def test_setup_logs_in_with_the_weheat_account(hass: HomeAssistant, weheat: str, current_request_with_host) -> None:
     """After the first screen Weheat's login page: nothing to fill in, the Weheat integration's app registration."""
     _weheat_registration(hass)
-    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await start(hass)
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"name": "Roost", "heat_pump": weheat, "thermostat": THERMOSTAT,
                                                                        "import_weheat_history": False})
     assert r["type"] is FlowResultType.EXTERNAL_STEP
@@ -128,10 +136,10 @@ async def test_setup_again_after_the_app_came_back_without_its_dialog(hass: Home
     Home Assistant asks for the login afterwards."""
     _weheat_registration(hass)
     first = {"name": "Roost", "heat_pump": weheat, "thermostat": THERMOSTAT, "import_weheat_history": False}
-    lost = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    lost = await start(hass)
     lost = await hass.config_entries.flow.async_configure(lost["flow_id"], first)
     assert lost["type"] is FlowResultType.EXTERNAL_STEP
-    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await start(hass)
     r = await hass.config_entries.flow.async_configure(r["flow_id"], first)
     assert r["type"] is FlowResultType.FORM and r["step_id"] == "house"
     assert [f["flow_id"] for f in hass.config_entries.flow.async_progress_by_handler(DOMAIN)] == [r["flow_id"]]
@@ -244,7 +252,7 @@ async def test_options_an_emptied_field_is_not_filled_in_again(hass: HomeAssista
 
 
 async def test_built_in_day_ahead_prices_screen(hass: HomeAssistant, weheat: str) -> None:
-    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await start(hass)
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"name": "Roost", "heat_pump": weheat, "thermostat": THERMOSTAT,
                                                                        "import_weheat_history": False})
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"emitters": ["floor"], "use_bag": False})

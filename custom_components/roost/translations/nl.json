@@ -6,6 +6,14 @@
     "step": {
       "user": {
         "title": "Roost",
+        "description": "Roost plant de thermostaat van je warmtepomp 24 uur vooruit op prijs, weer en de warmte die je huis opslaat. Welke warmtepomp heb je? Roost leest hem via de Home Assistant-integratie van die fabrikant.",
+        "menu_options": {
+          "weheat": "Weheat (de Weheat-integratie; Roost logt in bij Weheat voor de historie)",
+          "quatt": "Quatt (de Quatt-integratie; de historie komt uit de statistieken van Home Assistant)"
+        }
+      },
+      "weheat": {
+        "title": "Roost",
         "description": "Roost plant de thermostaat van je Weheat-warmtepomp 24 uur vooruit op prijs, weer en de warmte die je huis opslaat. Hij begint in meekijkmodus: hij laat alleen zien wat hij zou doen. Gevonden entiteiten zijn al ingevuld; controleer ze. Na dit scherm log je in met je Weheat-account.",
         "data": {
           "name": "Naam",
@@ -17,6 +25,21 @@
           "heat_pump": "Het apparaat van de officiële Weheat-integratie. De sensoren worden automatisch gevonden.",
           "thermostat": "Roost verandert alleen de ingestelde temperatuur van deze thermostaat, zoals jij dat ook doet. De warmtepomp moet de thermostaat volgen (niet zijn eigen stooklijn).",
           "import_weheat_history": "Alleen lezen, met een eigen Weheat-login van Roost (na dit scherm opent de inlogpagina van Weheat): een jaar aan uurlogboeken (warmte, stroom, standen), zodat Roost je huis en warmtepomp vanaf dag één kent. Elk half uur komt er een maand binnen, op de achtergrond."
+        }
+      },
+      "quatt": {
+        "title": "Roost",
+        "description": "Roost plant de thermostaat van je Quatt-warmtepomp 24 uur vooruit op prijs, weer en de warmte die je huis opslaat. Hij begint in meekijkmodus: hij laat alleen zien wat hij zou doen. Gevonden entiteiten zijn al ingevuld; controleer ze. Geen login nodig: Roost leest de sensoren van de Quatt-integratie.",
+        "data": {
+          "name": "Naam",
+          "heat_pump": "Quatt CIC",
+          "thermostat": "Thermostaat die de warmtepomp aanstuurt",
+          "import_weheat_history": "Historie van de warmtepomp nu importeren"
+        },
+        "data_description": {
+          "heat_pump": "Een apparaat van de Quatt-integratie (home-assistant-quatt), bijvoorbeeld de CIC. De sensoren worden automatisch gevonden.",
+          "thermostat": "Roost wijzigt alleen de gewenste temperatuur van deze thermostaat, zoals jij dat zou doen. Hij moet via OpenTherm op de Quatt CIC zijn aangesloten.",
+          "import_weheat_history": "Uit de eigen langetermijnstatistieken van Home Assistant van de Quatt-sensoren (warmte, stroom, temperaturen): tot een jaar aan uren, zodat Roost je huis en warmtepomp vanaf dag één kent. Duurt seconden; er gaat niets buiten Home Assistant."
         }
       },
       "house": {
@@ -236,6 +259,7 @@
     },
     "error": {
       "not_weheat": "Dit apparaat heeft geen Weheat-warmtepompsensoren.",
+      "not_quatt": "Dit apparaat heeft geen Quatt-warmtepompsensoren (de stand van de CIC, warmtevermogen en opgenomen vermogen).",
       "comfort_below_min": "De comforttemperatuur moet minstens het dagminimum zijn.",
       "store_below_comfort": "Warmte opslaan moet minstens de comforttemperatuur toestaan.",
       "day_order": "De comforturen eindigen voordat ze beginnen.",
@@ -578,6 +602,7 @@
     },
     "error": {
       "not_weheat": "Dit apparaat heeft geen Weheat-warmtepompsensoren.",
+      "not_quatt": "Dit apparaat heeft geen Quatt-warmtepompsensoren (de stand van de CIC, warmtevermogen en opgenomen vermogen).",
       "comfort_below_min": "De comforttemperatuur moet minstens het dagminimum zijn.",
       "store_below_comfort": "Warmte opslaan moet minstens de comforttemperatuur toestaan.",
       "day_order": "De comforturen eindigen voordat ze beginnen.",
@@ -624,18 +649,18 @@
         "name": "Warmtepompmodel"
       },
       "weheat_import": {
-        "name": "Weheat-import",
+        "name": "Historie-import",
         "state": {
           "not_yet": "Nog niet",
           "importing": "Bezig met importeren",
           "done": "Klaar",
           "waiting": "Wacht op de Weheat-login",
           "failed": "Mislukt",
-          "no_heat_pump": "Geen Weheat-warmtepomp gevonden"
+          "no_heat_pump": "Geen warmtepomp gevonden"
         }
       },
       "import_progress": {
-        "name": "Voortgang Weheat-import"
+        "name": "Voortgang historie-import"
       },
       "plan_accuracy": {
         "name": "Planfout (6 u vooruit)"
@@ -679,7 +704,7 @@
         "name": "Nu leren"
       },
       "import_history": {
-        "name": "Historie importeren uit Weheat"
+        "name": "Historie van de warmtepomp importeren"
       },
       "warm_up": {
         "name": "2 uur warmer"
@@ -808,6 +833,10 @@
       "title": "{name}: de warmtepomp volgt de thermostaat niet",
       "description": "De warmtepomp stookt al meer dan 45 minuten terwijl de thermostaat geen warmte vraagt. Waarschijnlijk staat hij op zijn eigen stooklijn. Zet hem op het volgen van de thermostaat (in de Weheat-app), anders kan Roost hem niet sturen."
     },
+    "not_following_quatt": {
+      "title": "{name}: de warmtepomp volgt de thermostaat niet",
+      "description": "De warmtepomp stookt al meer dan 45 minuten terwijl de thermostaat geen warmte vraagt. Controleer of de thermostaat via OpenTherm op de Quatt CIC zit en of niets anders (zoals een boost) de warmtepomp laat draaien; anders kan Roost hem niet sturen."
+    },
     "room_missing": {
       "title": "{name}: geen kamertemperatuur",
       "description": "De kamersensor en de thermostaat geven al 30 minuten geen kamertemperatuur. Zonder plant Roost niet."
@@ -815,6 +844,10 @@
     "weheat_missing": {
       "title": "{name}: Weheat-warmtepomp niet gevonden",
       "description": "De sensoren van de Weheat-warmtepomp zijn niet beschikbaar. Controleer of de Weheat-integratie werkt."
+    },
+    "quatt_missing": {
+      "title": "{name}: Quatt-warmtepomp niet gevonden",
+      "description": "De sensoren van de Quatt-warmtepomp (de stand van de CIC, warmtevermogen en opgenomen vermogen) zijn niet beschikbaar. Controleer of de Quatt-integratie werkt."
     },
     "thermostat_schedule": {
       "title": "{name}: de thermostaat wordt ook door een schema verzet",
@@ -827,6 +860,10 @@
     "no_lever": {
       "title": "{name}: het setpoint stuurt de warmtepomp nauwelijks",
       "description": "Roost heeft geleerd dat de thermostaat verzetten de warmtepomp maar {k} kW per °C laat veranderen. Waarschijnlijk draait de warmtepomp op zijn eigen stooklijn, of geeft de thermostaat het setpoint niet door. Roost blijft plannen, maar kan zo geen warmte naar goedkopere uren schuiven. Controleer of de warmtepomp de thermostaat volgt (Weheat-app)."
+    },
+    "no_lever_quatt": {
+      "title": "{name}: het setpoint stuurt de warmtepomp nauwelijks",
+      "description": "Roost heeft geleerd dat de thermostaat verzetten de warmtepomp maar {k} kW per °C laat veranderen. Waarschijnlijk geeft de thermostaat het setpoint niet via OpenTherm door, of begrenst hij de watertemperatuur. Roost blijft plannen, maar kan zo geen warmte naar goedkopere uren schuiven. Controleer de OpenTherm-instellingen van de thermostaat."
     },
     "room_cold": {
       "title": "{name}: {room} blijft te koud",
@@ -1083,8 +1120,8 @@
       }
     },
     "import_history": {
-      "name": "Historie importeren uit Weheat",
-      "description": "De uurhistorie van de warmtepomp uit Weheat lezen (alleen lezen) en daarvan leren.",
+      "name": "Historie van de warmtepomp importeren",
+      "description": "Lees de uurhistorie van de warmtepomp en leer ervan: uit Weheat (alleen lezen) voor een Weheat-warmtepomp, uit de langetermijnstatistieken van Home Assistant van de Quatt-sensoren voor een Quatt.",
       "fields": {
         "days": {
           "name": "Dagen"
