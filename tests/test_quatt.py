@@ -208,3 +208,17 @@ def test_live_hour_state_round_trip():
     other.restore(None)
     other.restore([None, 0, 0, 0])
     assert other.hour == 1768471200                   # nothing to restore: left as it was
+
+
+def test_energy_tab_hours_from_the_power():
+    """The Energy tab's meters from a Quatt's hours: the heat, the electricity for heating, and the standby only in
+    the units' total (the tab shows it apart)."""
+    et = load("energy_table")
+    stats = {"power_in": {0: {"mean": 0.8, "min": 0.7, "max": 0.9}, 3600: {"mean": 0.012, "min": 0.01, "max": 0.015}},
+             "power_out": {0: {"mean": 3.2}, 3600: {"mean": 0.0}}}
+    e = quatt.energy_hours(quatt.hours_from_stats(stats, {"power_in": 1.0, "power_out": 1.0}, standby=0.012))
+    assert e[0] == {"heat": 3.2, "elec": 0.8, "elec_total": 0.8}             # ran all hour: no standby in it
+    run, idle = et.hour_row(e[0]), et.hour_row(e[3600])
+    assert (run["q_heat"], run["e_heat"], run["e_rest"], run["e_dhw"], run["e_ind"]) == (3.2, 0.8, 0.0, 0.0, 0.0)
+    assert idle["q_heat"] == 0.0 and idle["e_heat"] == 0.0 and abs(idle["e_rest"] - 0.012) < 1e-9
+    assert quatt.energy_hours({}) == {}

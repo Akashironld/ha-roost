@@ -8,7 +8,8 @@ from datetime import timedelta
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import config_entry_oauth2_flow, device_registry as dr
+from homeassistant.helpers import config_entry_oauth2_flow
+from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -203,3 +204,42 @@ async def test_weheat_and_quatt_side_by_side(hass: HomeAssistant, weheat: str, q
     assert isinstance(old.runtime_data.wh, WeheatSync) and old.runtime_data.brand == "weheat"
     assert isinstance(new.runtime_data.wh, QuattSync)
     assert "elec" in old.runtime_data.ent and "power_in_hp2" in new.runtime_data.ent
+
+
+async def test_energy_tab_from_the_power_statistics(hass: HomeAssistant, quatt_entry) -> None:
+    """The card's Energy tab for a Quatt, which has no energy meters: per day from the statistics of its power
+    sensors, counted as the import counts them, with the standby apart."""
+    from unittest.mock import patch
+
+    from custom_components.roost import energy_ws
+
+    m = quatt_entry.runtime_data
+    m.wh.info["standby_kw"] = 0.012
+    end = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    hours = [end - timedelta(hours=i) for i in range(1, 49)]
+    run = set(hours[::2])                                       # heating every other hour
+
+    def rows(f) -> list[dict]:
+        return [{"start": t.timestamp(), **f(t)} for t in hours]
+    stats = {m.ent["power_in"]: rows(lambda t: {"mean": 0.8, "min": 0.7, "max": 0.9} if t in run
+                                     else {"mean": 0.012, "min": 0.01, "max": 0.015}),
+             m.ent["power_out"]: rows(lambda t: {"mean": 3.2 if t in run else 0.0})}
+    if m.ent.get("outdoor"):
+        stats[m.ent["outdoor"]] = rows(lambda t: {"mean": 2.0, "min": 1.0})
+    sent: list[dict] = []
+    conn = type("Conn", (), {"send_result": lambda self, i, r: sent.append(r),
+                             "send_error": lambda self, i, c, t: sent.append({"error": c})})()
+    eid = next(e for e in hass.states.async_entity_ids("sensor") if e.endswith("planned_setpoint"))
+    with patch.object(energy_ws.statistics, "statistics_during_period", return_value=stats):
+        await energy_ws.ws_energy.__wrapped__(hass, conn, {"id": 1, "type": "roost/energy", "entity_id": eid,
+                                                           "period": "day"})
+    res = sent[0]
+    assert "error" not in res and {"heat", "elec", "elec_total"} <= set(res["has"])
+    days = res["rows"]
+    assert 2 <= len(days) <= 3
+    assert sum(r["q_heat"] for r in days) == pytest.approx(24 * 3.2)
+    assert sum(r["e_heat"] for r in days) == pytest.approx(24 * 0.8)
+    assert sum(r["e_rest"] for r in days) == pytest.approx(24 * 0.012, abs=1e-3)     # the standby, apart
+    assert all(r["cop_heat"] == 4.0 for r in days if r["e_heat"] >= 0.05)
+    assert sum(r["run_h"] for r in days) == 24
+    assert m.wh.info["standby_kw"] == 0.012                    # a quick read does not measure the standby again

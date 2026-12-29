@@ -213,6 +213,14 @@ def hours_from_stats(stats: dict[str, dict[int, dict]], kw: dict[str, float], st
     return out
 
 
+def energy_hours(hours: dict[int, dict]) -> dict[int, dict]:
+    """The unit's hours (hours_from_stats) as the meters the card's Energy tab reads (energy_table.ENERGY): the heat to
+    the house, the electricity for heating and, with the standby, all the outdoor units took. A Quatt makes no hot
+    water and has no indoor unit, so those stay out."""
+    return {t: {"heat": h["q"], "elec": h["e"], "elec_total": round(h["e"] + h.get("standby_e", 0.0), 4)}
+            for t, h in hours.items()}
+
+
 def merge_hours(have: dict[int, dict], new: dict[int, dict]) -> None:
     """Add hours from the statistics to the ones kept, field by field; what Roost counted itself stays."""
     for t, v in new.items():

@@ -173,8 +173,9 @@ class QuattSync:
             h.event("hybrid", hybrid=cweheat.hybrid(h.weheat), hours=h.weheat.boiler_hours)
 
     # ------------------------------------------------------------ history from the statistics
-    async def _async_stats_hours(self, start: datetime, end: datetime) -> dict[int, dict]:
-        """The unit's hours in [start, end) from Home Assistant's long-term statistics of the Quatt entities."""
+    async def _async_stats_hours(self, start: datetime, end: datetime, measure_standby: bool = True) -> dict[int, dict]:
+        """The unit's hours in [start, end) from Home Assistant's long-term statistics of the Quatt entities.
+        measure_standby: measure the units' standby from these hours and keep it (the import; not a quick read)."""
         h = self.host
         ids = {role: h.ent[role] for role in quatt.STAT_ROLES if h.ent.get(role)}
         if not ids:
@@ -191,11 +192,16 @@ class QuattSync:
                 rows[ts] = {k: _f(r.get(k)) for k in ("mean", "min", "max")}
             by_role[role] = rows
         # the units' standby: measured where enough idle hours are in the window, else as measured before
-        sb = quatt.standby_kw(by_role.get("power_in") or {})
+        sb = quatt.standby_kw(by_role.get("power_in") or {}) if measure_standby else None
         if sb is not None:
             self.info["standby_kw"] = sb
         return quatt.hours_from_stats(by_role, {"power_in": 1.0, "power_out": 1.0, "boiler_power": 1.0},
                                       standby=sb if sb is not None else self.info.get("standby_kw", 0.0))
+
+    async def async_energy_hours(self, start: datetime, end: datetime) -> dict[int, dict]:
+        """The card's Energy tab (energy_ws.py): a Quatt has no energy meters, so its hours come from the power
+        statistics, counted as the import counts them (quatt.energy_hours)."""
+        return quatt.energy_hours(await self._async_stats_hours(start, end, measure_standby=False))
 
     def import_progress(self) -> tuple[int, int, datetime | None]:
         """A running import: months in, months in all, expected end (local time)."""

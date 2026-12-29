@@ -23,7 +23,7 @@ KWH_PER_DEFROST = 0.65    # heat one defrost takes back (kWh), until the unit's 
 CATCH_UP_KWH = 15.0       # more heat than this in one hour: the cloud caught up on hours it missed (not one hour)
 INDEX_COP = (1.0, 10.0)   # an hour's own COP outside this: the meters caught up in another hour (cloud gaps)
 
-# statistics per role: the Weheat meters (change)
+# statistics per role: the Weheat meters (change); a Quatt's from its power (quatt.energy_hours)
 ENERGY = ("heat", "heat_defrost", "heat_dhw", "elec", "elec_defrost", "elec_dhw", "elec_indoor", "elec_total")
 
 

@@ -166,6 +166,11 @@ class WeheatSync:
     def _set(self, **changes: Any) -> None:
         self.host.weheat = replace(self.host.weheat, **changes)
 
+    async def async_energy_hours(self, start: datetime, end: datetime) -> dict[int, dict]:
+        """Hours for the card's Energy tab beyond the meters' own statistics (energy_ws.py): none, a Weheat's meters
+        have statistics of their own."""
+        return {}
+
     async def async_refresh(self) -> None:
         """The hours since the last import, from Weheat (read-only), so learning and the self-check use the unit's own
         meters and states. Skipped quietly when the Weheat login is not available."""

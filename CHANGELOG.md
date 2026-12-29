@@ -17,6 +17,8 @@ asks whose heat pump it is.
 - **Electricity per hour and day** for a Quatt from the power input while it heats (it has no energy meter), the
   units' standby measured and left out
 - A Quatt whose boiler gives no heat (removed, or never there) is not taken for a hybrid
+- **The card's Energy tab** for a Quatt: heat, electricity and standby per hour, day, week and month, from the
+  statistics of its power sensors (it has no energy meters), counted as the history import counts them
 - The repair notices, the readiness texts and the heating curve advice in Quatt's own words (no Weheat app to set it
   in: the advice is for the thermostat's maximum water temperature)
 
